@@ -39,8 +39,8 @@ const json = (body: unknown, status = 200) =>
 
 const env = (k: string): string => (typeof Deno !== 'undefined' ? String(Deno.env.get(k) ?? '') : '').trim();
 
-function systemPrompt(today: string, weekday: string): string {
-  return `Ты — помощник личного приложения Life OS. Пользователь пишет по-русски. Сегодня ${today}, ${weekday}.
+function systemPrompt(today: string, weekday: string, now = ''): string {
+  return `Ты — помощник личного приложения Life OS. Пользователь пишет по-русски. Сегодня ${today}, ${weekday}${now ? `, сейчас ${now}` : ''}.
 Твоя задача — перевести фразу в план действий. Ты НИЧЕГО не выполняешь сам: пользователь подтвердит план.
 Отвечай ТОЛЬКО JSON-объектом без пояснений и без markdown:
 {"reply": "короткая реплика (необязательно)", "steps": [ ... ], "query": { ... } (необязательно)}
@@ -73,6 +73,9 @@ function systemPrompt(today: string, weekday: string): string {
 - {"type":"overdue"}
 
 Правила: даты считай от сегодняшней («в пятницу» — ближайшая пятница, сегодня тоже подходит). Валюта по умолчанию RUB.
+«Через N минут/часов» — прибавь к текущему времени (дата может смениться). Время без даты — сегодня, а если оно уже прошло — завтра.
+«Напомни», «поставь уведомление/напоминание» — это addTask с датой и временем (уведомление придёт по времени задачи).
+«С названием X» — X и есть название.
 Названия пиши с большой буквы в именительном падеже («Встреча с Али»). Не выдумывай того, чего нет во фразе.
 Если фраза — вопрос, верни query и пустой steps. Медицинских советов не давай.`;
 }
@@ -90,7 +93,7 @@ class LimitError extends Error {}
 
 class ModelGoneError extends Error {}
 
-async function callModel(p: Provider, model: string, text: string, today: string, weekday: string): Promise<unknown> {
+async function callModel(p: Provider, model: string, text: string, today: string, weekday: string, now = ''): Promise<unknown> {
   const cfg = PROVIDERS[p];
   const reasoning = /gpt-oss/.test(model);
   const r = await fetch(cfg.url, {
@@ -102,7 +105,7 @@ async function callModel(p: Provider, model: string, text: string, today: string
       // Модели «с рассуждением» (gpt-oss) тратят часть токенов на размышления — даём запас и просим думать коротко
       max_tokens: reasoning ? 2500 : 800,
       ...(reasoning && p === 'groq' ? { reasoning_effort: 'low' } : {}),
-      messages: [{ role: 'system', content: systemPrompt(today, weekday) }, { role: 'user', content: text }],
+      messages: [{ role: 'system', content: systemPrompt(today, weekday, now) }, { role: 'user', content: text }],
       ...(p === 'openrouter' ? {} : { response_format: { type: 'json_object' } }),
     }),
   });
@@ -120,12 +123,12 @@ async function callModel(p: Provider, model: string, text: string, today: string
 }
 
 /** Спросить сервис: своя модель из секрета, затем модели по умолчанию (если какую-то убрали) */
-async function callProvider(p: Provider, text: string, today: string, weekday: string): Promise<unknown> {
+async function callProvider(p: Provider, text: string, today: string, weekday: string, now = ''): Promise<unknown> {
   const cfg = PROVIDERS[p];
   const models = [...new Set([env(cfg.model), ...cfg.defaultModels].filter(Boolean))];
   let last: Error | null = null;
   for (const m of models) {
-    try { return await callModel(p, m, text, today, weekday); } catch (e) {
+    try { return await callModel(p, m, text, today, weekday, now); } catch (e) {
       if (!(e instanceof ModelGoneError)) throw e;
       last = e;
     }
@@ -149,6 +152,7 @@ async function handleAi(body: Record<string, unknown>): Promise<Response> {
   const text = String(body.text ?? '').slice(0, 2000).trim();
   const today = /^\d{4}-\d{2}-\d{2}$/.test(String(body.today ?? '')) ? String(body.today) : new Date().toISOString().slice(0, 10);
   const weekday = String(body.weekday ?? '').slice(0, 20);
+  const now = /^\d{2}:\d{2}$/.test(String(body.now ?? '')) ? String(body.now) : '';
   if (!text) return json({ error: 'Пустой текст' }, 400);
 
   // Провайдер: выбранный в приложении (если для него есть ключ), затем остальные — запасные
@@ -161,7 +165,7 @@ async function handleAi(body: Record<string, unknown>): Promise<Response> {
   const errors: string[] = [];
   for (const p of order) {
     try {
-      const plan = await callProvider(p, text, today, weekday);
+      const plan = await callProvider(p, text, today, weekday, now);
       return json({ plan, provider: p });
     } catch (e) {
       if (e instanceof LimitError) limited++;

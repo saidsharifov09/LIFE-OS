@@ -1,9 +1,9 @@
 // Уровень 1 «Без ИИ»: разбор фраз на русском по шаблонам. Работает всегда и офлайн.
 // Чистая функция без базы: текст → Interpretation (шаги + вопрос). Имена людей/привычек/задач остаются текстом,
 // их ищет resolve.ts. Даты, время и суммы — общим парсером быстрого захвата (src/lib/parse.ts).
-import type { DateStr } from '@/db/types';
+import type { DateStr, TimeStr } from '@/db/types';
 import { guessCategory } from '@/lib/categories';
-import { addDays, addMonths, endOfMonth, fromDateStr, startOfMonth, startOfWeek, today as todayFn } from '@/lib/dates';
+import { addDays, addMonths, endOfMonth, fromDateStr, minToTime, nowTime, startOfMonth, startOfWeek, timeToMin, today as todayFn } from '@/lib/dates';
 import { parseCapture } from '@/lib/parse';
 import type { Interpretation, PlanStep, Query } from './plan';
 
@@ -173,9 +173,48 @@ function eventTitle(clean: string): string {
   return fixed ? [fixed, ...rest].join(' ') : cap(s);
 }
 
-function one(text: string, base: DateStr): Interpretation {
+// ---------- «через 3 минуты», «через полчаса», «через 2 часа» ----------
+const REL_RE = /через[еa]?\s+(?:(\d+(?:[.,]\d+)?)\s*(минут\S*|мин\.?|час\S*|ч\.?)|(полчаса|полтора\s+часа|час|минуту|пару\s+минут|пару\s+часов))(?![а-яa-z0-9])/i;
+
+/** Время «через N минут/часов» от текущего момента: дата может смениться (23:50 + 30 мин → завтра 00:20) */
+export function relativeTime(text: string, base: DateStr, now: TimeStr): { date: DateStr; time: TimeStr; rest: string; phrase: string } | null {
+  const m = text.match(REL_RE);
+  if (!m) return null;
+  let minutes: number;
+  if (m[1]) {
+    const n = Number(m[1].replace(',', '.'));
+    minutes = /^ч/i.test(m[2]) ? n * 60 : n;
+  } else {
+    const w = low(m[3]).replace(/\s+/g, ' ');
+    minutes = w === 'полчаса' ? 30 : w === 'полтора часа' ? 90 : w === 'час' ? 60 : w === 'минуту' ? 1 : w === 'пару минут' ? 2 : 120;
+  }
+  if (!(minutes > 0 && minutes <= 7 * 24 * 60)) return null;
+  const total = timeToMin(now) + Math.round(minutes);
+  const days = Math.floor(total / 1440);
+  return { date: addDays(base, days), time: minToTime(total % 1440), rest: text.replace(m[0], ' ').replace(/\s+/g, ' ').trim(), phrase: m[0] };
+}
+
+/**
+ * Время без даты → сегодня, а если это время уже прошло — завтра. Иначе задача «без даты» не попадёт
+ * ни в «Сегодня», ни в уведомления (так было: «напомни в 18:00» создавало задачу без даты).
+ */
+export function fillTaskDates<T extends { steps: PlanStep[] }>(r: T, base: DateStr = todayFn(), now: TimeStr = nowTime()): T {
+  return {
+    ...r,
+    steps: r.steps.map((s) => {
+      if (s.action !== 'addTask' || s.args.date || !s.args.time) return s;
+      return { ...s, args: { ...s.args, date: timeToMin(s.args.time) > timeToMin(now) ? base : addDays(base, 1) } };
+    }),
+  };
+}
+
+function one(raw: string, base: DateStr, now: TimeStr): Interpretation {
+  // «через 3 минуты» — считаем от текущего времени и убираем из текста (иначе «3» приняли бы за сумму)
+  const rel = relativeTime(raw, base, now);
+  const text = rel ? rel.rest : raw;
   const t = low(text).trim();
   const h = parseCapture(text, base);
+  if (rel) { h.date = rel.date; h.time = rel.time; }
   const clean = trimPunct(h.cleanText ?? text);
 
   // Вопросы — только чтение, отвечаем из базы на устройстве
@@ -260,9 +299,11 @@ function one(text: string, base: DateStr): Interpretation {
   }
 
   // Задача: «напомни мне завтра позвонить маме», «добавь задачу …», «надо купить хлеб», или просто с датой/временем
-  const taskLead = /^(добавь |создай |поставь |запланируй )?(задачу|задача|напомни|напомнить|надо|нужно|не забыть|не забудь|todo|туду)(?![а-яa-z0-9])/.test(t);
+  const taskLead = /^(добавь |создай |поставь |установи |запланируй )?(мне )?(задачу|задача|напомни|напомнить|напоминание|уведомление|будильник|надо|нужно|не забыть|не забудь|todo|туду)(?![а-яa-z0-9])/.test(t);
+  // «…с названием мыть посуду» — название задано явно
+  const named = clean.match(/(?:с|под)\s+названием\s+[«"]?(.+?)[»"]?$/i);
   if (taskLead || h.date || h.time || /^(купить|позвонить|написать|сделать|отправить|оплатить|забрать|записаться|прочитать|убрать|починить|заказать)(?![а-яa-z0-9])/.test(t)) {
-    let title = stripLead(clean, new RegExp(LEAD_COMMAND.source + '|^(задачу|задача|напомни|напомнить|надо|нужно|не забыть|не забудь|todo|туду|мне|что|чтобы|о том,? что)[\\s,:]+', 'i'));
+    let title = named ? named[1] : stripLead(clean, new RegExp(LEAD_COMMAND.source + '|^(установи|задачу|задача|напомни|напомнить|напоминание|уведомление|будильник|надо|нужно|не забыть|не забудь|todo|туду|мне|что|чтобы|о том,? что)[\\s,:]+', 'i'));
     title = trimPunct(title);
     const priority = /(срочно|важно|важная|важное)/.test(t) ? 2 : undefined;
     if (priority) title = trimPunct(title.replace(/\s*(срочно|важно|важная|важное)\s*/gi, ' '));
@@ -280,12 +321,12 @@ function one(text: string, base: DateStr): Interpretation {
 
 /**
  * Разобрать сообщение. Несколько команд — с новой строки или через «;».
- * base — «сегодня» (для тестов).
+ * base — «сегодня», now — текущее время (для тестов).
  */
-export function interpretRules(text: string, base: DateStr = todayFn()): Interpretation {
+export function interpretRules(text: string, base: DateStr = todayFn(), now: TimeStr = nowTime()): Interpretation {
   const parts = text.split(/\n|;/).map((s) => s.trim()).filter(Boolean);
   if (!parts.length) return { steps: [] };
-  const results = parts.map((p) => one(p, base));
+  const results = parts.map((p) => fillTaskDates(one(p, base, now), base, now));
   // Вопрос отвечаем, если он один; иначе берём первый вопрос и все действия
   const query = results.find((r) => r.query)?.query;
   const steps = results.flatMap((r) => r.steps);
