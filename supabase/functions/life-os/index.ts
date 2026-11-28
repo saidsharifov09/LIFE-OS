@@ -255,7 +255,7 @@ async function db(method: string, path: string, body?: unknown, prefer?: string)
   const r = await fetch(`${env('SUPABASE_URL')}/rest/v1/${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   const t = await r.text();
   if (!r.ok) {
-    if (/push_\w+/.test(t) && /does not exist|Could not find/i.test(t)) throw new SetupError();
+    if (/push_\w+/.test(t) && /does not exist|Could not find|permission denied/i.test(t)) throw new SetupError();
     throw new Error(`db ${r.status}: ${t.slice(0, 200)}`);
   }
   return t ? JSON.parse(t) : null;
