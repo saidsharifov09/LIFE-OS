@@ -141,6 +141,12 @@ describe('вход', () => {
   it('понимает код, ссылку из письма и адрес после перехода', async () => {
     const { parseLoginInput } = await import('./api');
     expect(parseLoginInput(' 123456 ')).toEqual({ kind: 'code', code: '123456' });
+    expect(parseLoginInput('123 456')).toEqual({ kind: 'code', code: '123456' });
+    // Gmail оборачивает ссылку в google.com/url?q=…
+    const wrapped = 'https://www.google.com/url?q=' + encodeURIComponent('https://abc.supabase.co/auth/v1/verify?token=pkce_1&type=magiclink&redirect_to=https://x.github.io/LIFE-OS/') + '&sa=D';
+    expect(parseLoginInput(wrapped)).toEqual({ kind: 'link', tokenHash: 'pkce_1', type: 'magiclink' });
+    // Вставили текст письма целиком
+    expect(parseLoginInput('Follow this link to login: https://abc.supabase.co/auth/v1/verify?token=t2&type=signup. Thanks')).toEqual({ kind: 'link', tokenHash: 't2', type: 'signup' });
     expect(parseLoginInput('https://abc.supabase.co/auth/v1/verify?token=9f8e7d&type=magiclink&redirect_to=https://x.github.io/LIFE-OS/'))
       .toEqual({ kind: 'link', tokenHash: '9f8e7d', type: 'magiclink' });
     expect(parseLoginInput('https://abc.supabase.co/auth/v1/verify?token=aa11&type=signup')).toMatchObject({ kind: 'link', type: 'signup' });
