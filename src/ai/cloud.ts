@@ -3,10 +3,10 @@
 // Ключ ИИ-сервиса хранится только в секретах функции. В ИИ уходит лишь текст фразы и сегодняшняя дата:
 // ИИ переводит фразу в план, а ответы («что у меня завтра?») приложение считает само из базы на устройстве.
 import type { DateStr } from '@/db/types';
-import { today as todayFn, weekday, WEEKDAYS_FULL } from '@/lib/dates';
+import { nowTime, today as todayFn, weekday, WEEKDAYS_FULL } from '@/lib/dates';
 import { callFunction, FunctionError, functionReady } from '@/sync/functions';
 import { validateInterpretation, type Interpretation } from './plan';
-import { interpretRules } from './rules';
+import { fillTaskDates, interpretRules, relativeTime } from './rules';
 
 export type AiLevel = 'rules' | 'cloud' | 'device';
 export type AiProvider = 'auto' | 'groq' | 'gemini' | 'openrouter';
@@ -58,8 +58,13 @@ export function cloudReady(): CloudFail | null {
 /** Вызвать функцию-посредник. Возвращает проверенный план. В ИИ уходит только фраза и дата. */
 export async function askCloud(text: string, provider: AiProvider = 'auto', base: DateStr = todayFn()): Promise<Interpretation & { provider?: string }> {
   let body: { plan?: unknown; provider?: string };
+  // «через 3 минуты» превращаем в точное «сегодня в 00:42» ещё на устройстве — так ИИ не нужно считать время
+  const now = nowTime();
+  const rel = relativeTime(text, base, now);
+  if (rel) text = text.replace(rel.phrase, `${rel.date === base ? 'сегодня' : `${rel.date}`} в ${rel.time}`);
   try {
-    body = await callFunction('ai', { text: text.slice(0, 2000), today: base, weekday: WEEKDAYS_FULL[weekday(base)], provider });
+    // Текущее время — чтобы ИИ понимал «через 3 минуты» и «вечером»; данных из базы здесь нет
+    body = await callFunction('ai', { text: text.slice(0, 2000), today: base, weekday: WEEKDAYS_FULL[weekday(base)], now, provider });
   } catch (e) {
     if (e instanceof FunctionError) {
       const r = e.reason === 'setup' ? 'error' : e.reason;
@@ -88,7 +93,7 @@ export async function interpret(text: string, settings: AiSettings = getAiSettin
   if (settings.level === 'cloud' && settings.consent) {
     try {
       const res = await ask(text, settings.provider);
-      return { ...res, by: 'cloud' };
+      return { ...fillTaskDates(res), by: 'cloud' };
     } catch (e) {
       const reason = e instanceof CloudAiError ? e.message : FAIL_TEXT.error;
       return { ...interpretRules(text), by: 'rules', notice: `Облачный ИИ недоступен — ${reason}. Разобрал сам, без ИИ.` };

@@ -115,3 +115,18 @@ describe('проверка плана', () => {
     expect(editStep(s, 'note', '')).toEqual({ action: 'addExpense', args: { amount: 250 } });
   });
 });
+
+describe('время: «через N минут» и время без даты', () => {
+  const at = (t: string, now: string) => interpretRules(t, BASE, now);
+  it('через 3 минуты — сегодня, точное время; «3» не сумма; название «с названием»', () => {
+    expect(at('Поставь мне увидомление черезе 3 минуты, с названием мыть посуду', '00:36').steps).toEqual([
+      { action: 'addTask', args: { title: 'Мыть посуду', date: BASE, time: '00:39' } },
+    ]);
+    expect(at('напомни через полчаса выключить плиту', '12:10').steps[0]).toMatchObject({ args: { title: 'Выключить плиту', date: BASE, time: '12:40' } });
+    expect(at('через 2 часа позвонить маме', '23:30').steps[0]).toMatchObject({ args: { date: '2026-11-26', time: '01:30' } });
+  });
+  it('время без даты: сегодня, а если прошло — завтра', () => {
+    expect(at('напомни в 18:00 купить хлеб', '12:00').steps[0]).toMatchObject({ args: { date: BASE, time: '18:00' } });
+    expect(at('напомни в 9:00 купить хлеб', '12:00').steps[0]).toMatchObject({ args: { date: '2026-11-26', time: '09:00' } });
+  });
+});
