@@ -7,7 +7,7 @@
 // Секреты:
 //   GROQ_API_KEY        — https://console.groq.com/keys   (для ИИ; можно вместо/вместе: GEMINI_API_KEY, OPENROUTER_API_KEY)
 // По желанию:
-//   GROQ_MODEL / GEMINI_MODEL / OPENROUTER_MODEL — сменить модель, если модель по умолчанию убрали
+//   GROQ_MODEL / GEMINI_MODEL / OPENROUTER_MODEL — своя модель (если её убрали — функция сама возьмёт модель по умолчанию)
 //   ALLOWED_EMAILS      — через запятую: кому можно пользоваться функцией (иначе — любому вошедшему в ваш проект)
 // Ключи уведомлений (VAPID) функция создаёт сама при первом включении и хранит в таблице push_config.
 //
@@ -19,10 +19,12 @@ declare const Deno: any;
 
 type Provider = 'groq' | 'gemini' | 'openrouter';
 
-const PROVIDERS: Record<Provider, { url: string; key: string; model: string; defaultModel: string }> = {
-  groq: { url: 'https://api.groq.com/openai/v1/chat/completions', key: 'GROQ_API_KEY', model: 'GROQ_MODEL', defaultModel: 'llama-3.3-70b-versatile' },
-  gemini: { url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', key: 'GEMINI_API_KEY', model: 'GEMINI_MODEL', defaultModel: 'gemini-flash-latest' },
-  openrouter: { url: 'https://openrouter.ai/api/v1/chat/completions', key: 'OPENROUTER_API_KEY', model: 'OPENROUTER_MODEL', defaultModel: 'meta-llama/llama-3.3-70b-instruct:free' },
+// Модели по умолчанию — по порядку: если сервис убрал первую (404 «model not found»), пробуем следующую.
+// Свою модель можно задать секретом *_MODEL — она пробуется первой.
+const PROVIDERS: Record<Provider, { url: string; key: string; model: string; defaultModels: string[] }> = {
+  groq: { url: 'https://api.groq.com/openai/v1/chat/completions', key: 'GROQ_API_KEY', model: 'GROQ_MODEL', defaultModels: ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'llama-3.3-70b-versatile'] },
+  gemini: { url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', key: 'GEMINI_API_KEY', model: 'GEMINI_MODEL', defaultModels: ['gemini-flash-latest', 'gemini-2.5-flash'] },
+  openrouter: { url: 'https://openrouter.ai/api/v1/chat/completions', key: 'OPENROUTER_API_KEY', model: 'OPENROUTER_MODEL', defaultModels: ['openai/gpt-oss-120b:free', 'openrouter/free'] },
 };
 const ORDER: Provider[] = ['groq', 'gemini', 'openrouter'];
 
@@ -86,26 +88,49 @@ function extractJson(text: string): unknown {
 
 class LimitError extends Error {}
 
-async function callProvider(p: Provider, text: string, today: string, weekday: string): Promise<unknown> {
+class ModelGoneError extends Error {}
+
+async function callModel(p: Provider, model: string, text: string, today: string, weekday: string): Promise<unknown> {
   const cfg = PROVIDERS[p];
+  const reasoning = /gpt-oss/.test(model);
   const r = await fetch(cfg.url, {
     method: 'POST',
     headers: { Authorization: `Bearer ${env(cfg.key)}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      model: env(cfg.model) || cfg.defaultModel,
+      model,
       temperature: 0,
-      max_tokens: 800,
+      // Модели «с рассуждением» (gpt-oss) тратят часть токенов на размышления — даём запас и просим думать коротко
+      max_tokens: reasoning ? 2500 : 800,
+      ...(reasoning && p === 'groq' ? { reasoning_effort: 'low' } : {}),
       messages: [{ role: 'system', content: systemPrompt(today, weekday) }, { role: 'user', content: text }],
       ...(p === 'openrouter' ? {} : { response_format: { type: 'json_object' } }),
     }),
   });
   if (r.status === 429 || r.status === 402) throw new LimitError(`${p}: ${r.status}`);
-  if (!r.ok) throw new Error(`${p}: ${r.status} ${(await r.text()).slice(0, 200)}`);
+  if (!r.ok) {
+    const t = (await r.text()).slice(0, 300);
+    if ((r.status === 404 || r.status === 400) && /model_not_found|does not exist|decommissioned|not a valid model|no endpoints/i.test(t)) throw new ModelGoneError(`${p}/${model}: ${r.status}`);
+    throw new Error(`${p}: ${r.status} ${t}`);
+  }
   const j = await r.json() as { choices?: { message?: { content?: string } }[] };
   const content = j.choices?.[0]?.message?.content ?? '';
   const plan = extractJson(content);
   if (!plan) throw new Error(`${p}: ответ не JSON`);
   return plan;
+}
+
+/** Спросить сервис: своя модель из секрета, затем модели по умолчанию (если какую-то убрали) */
+async function callProvider(p: Provider, text: string, today: string, weekday: string): Promise<unknown> {
+  const cfg = PROVIDERS[p];
+  const models = [...new Set([env(cfg.model), ...cfg.defaultModels].filter(Boolean))];
+  let last: Error | null = null;
+  for (const m of models) {
+    try { return await callModel(p, m, text, today, weekday); } catch (e) {
+      if (!(e instanceof ModelGoneError)) throw e;
+      last = e;
+    }
+  }
+  throw last ?? new Error(`${p}: нет модели`);
 }
 
 /** Проверить вход пользователя: спрашиваем Auth вашего же проекта (работает со старыми и новыми ключами) */
