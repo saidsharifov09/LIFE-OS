@@ -41,6 +41,11 @@ alter table public.push_config enable row level security;
 alter table public.push_subscriptions enable row level security;
 alter table public.push_reminders enable row level security;
 
+-- Права: в новых проектах Supabase новые таблицы не выдаются ключу сервиса автоматически.
+-- Выдаём только ему (функции life-os); из приложения и браузера (anon / authenticated) — никакого доступа.
+grant select, insert, update, delete on public.push_config, public.push_subscriptions, public.push_reminders to service_role;
+revoke all on public.push_config, public.push_subscriptions, public.push_reminders from anon, authenticated;
+
 -- Секрет будильника (случайный, создаётся один раз)
 insert into public.push_config (key, value)
 values ('cron', replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', ''))
