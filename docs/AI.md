@@ -151,7 +151,7 @@
 
 Запасные сервисы: Google Gemini — ключ в `aistudio.google.com/apikey` (в России без VPN недоступен), секрет `GEMINI_API_KEY`;
 OpenRouter — `openrouter.ai/keys`, бесплатные модели `:free`, секрет `OPENROUTER_API_KEY`. При лимите одного функция берёт следующий.
-Модель меняется секретом `GROQ_MODEL` / `GEMINI_MODEL` / `OPENROUTER_MODEL` (по умолчанию `llama-3.3-70b-versatile`,
+Модель меняется секретом `GROQ_MODEL` / `GEMINI_MODEL` / `OPENROUTER_MODEL` (по умолчанию `openai/gpt-oss-120b`, при недоступности — следующая;
 `gemini-flash-latest`, `meta-llama/llama-3.3-70b-instruct:free`). Запросы к ИИ идут с серверов Supabase, а не с телефона.
 
 **Claude вместо Groq** — возможно (поменять сервис в функции), но API Claude платный (карта, оплата по факту).
