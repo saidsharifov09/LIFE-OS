@@ -96,17 +96,28 @@ export type LoginInput =
  * (…/auth/v1/verify?token=…&type=magiclink) или адрес, куда ссылка привела (#access_token=…).
  * Ссылка нужна, если шаблон письма в Supabase нельзя изменить и кода в письме нет.
  */
-export function parseLoginInput(raw: string): LoginInput {
-  const s = raw.trim();
+export function parseLoginInput(raw: string, depth = 0): LoginInput {
+  let s = raw.trim();
   if (/^\d{6,10}$/.test(s)) return { kind: 'code', code: s };
+  if (/^\d{3}[\s-]\d{3}$/.test(s)) return { kind: 'code', code: s.replace(/\D/g, '') };
   if (/access_token=/.test(s)) {
     const session = sessionFromHash(s.slice(s.indexOf('#') + 1));
     return session ? { kind: 'session', session } : { kind: 'bad' };
   }
+  // Вставили кусок письма целиком — берём первую ссылку из текста
+  const found = s.match(/https?:\/\/[^\s<>"']+/);
+  if (found) s = found[0].replace(/[).,;»]+$/, '');
   try {
     const u = new URL(s);
     const tokenHash = u.searchParams.get('token') ?? u.searchParams.get('token_hash');
     if (tokenHash) return { kind: 'link', tokenHash, type: u.searchParams.get('type') || 'magiclink' };
+    // Почта (Gmail, Outlook и др.) оборачивает ссылки в свою: google.com/url?q=<настоящая ссылка>
+    if (depth < 2) {
+      for (const k of ['q', 'url', 'u', 'target', 'redirect']) {
+        const inner = u.searchParams.get(k);
+        if (inner && /^https?:\/\//.test(inner)) return parseLoginInput(inner, depth + 1);
+      }
+    }
   } catch { /* не ссылка */ }
   return { kind: 'bad' };
 }
