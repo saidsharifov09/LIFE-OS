@@ -67,6 +67,10 @@ export interface CalendarEvent extends BaseRecord {
   taskId?: ID | null;
   /** За сколько минут напоминать (внутри приложения и в .ics) */
   remind?: number[];
+  /** Место (адрес или название) — открывается в Картах */
+  place?: string;
+  /** Участники — люди из раздела «Люди» */
+  personIds?: ID[];
 }
 
 export interface CaptureHints {

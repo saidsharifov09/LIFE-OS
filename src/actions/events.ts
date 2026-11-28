@@ -15,6 +15,8 @@ export interface NewEvent {
   recurrence?: Recurrence | null;
   taskId?: string | null;
   remind?: number[];
+  place?: string;
+  personIds?: string[];
   demo?: boolean;
 }
 
@@ -31,6 +33,8 @@ export function addEvent(input: NewEvent): Promise<CalendarEvent> {
       exdates: [],
       taskId: input.taskId ?? null,
       remind: input.remind ?? [15],
+      place: input.place?.trim() || undefined,
+      personIds: input.personIds?.length ? input.personIds : undefined,
       demo: input.demo,
     }),
   );

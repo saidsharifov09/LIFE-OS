@@ -7,6 +7,8 @@ export interface IcsItem {
   uid: string;
   title: string;
   description?: string;
+  /** Место (LOCATION) */
+  location?: string;
   date: DateStr;
   /** null — на весь день */
   start?: TimeStr | null;
@@ -101,6 +103,7 @@ export function buildICS(items: IcsItem[], stamp = new Date()): string {
       L.push(it.start ? `EXDATE:${dateTime(ex, timeToMin(it.start))}` : `EXDATE;VALUE=DATE:${d8(ex)}`);
     }
     if (it.description) L.push(`DESCRIPTION:${esc(it.description)}`);
+    if (it.location) L.push(`LOCATION:${esc(it.location)}`);
     for (const a of [...new Set(it.alarms ?? [])].sort((x, y) => x - y)) {
       L.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${esc(it.title)}`, `TRIGGER:${icsDuration(a)}`, 'END:VALARM');
     }

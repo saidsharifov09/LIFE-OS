@@ -3,7 +3,7 @@ import { useEffect, type ReactNode } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { m } from 'framer-motion';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Plus, LayoutGrid, Lock, Sparkles } from 'lucide-react';
+import { ChevronRight, Plus, LayoutGrid, Lock, Sparkles } from 'lucide-react';
 import { db } from '@/db/db';
 import { cx } from '@/lib/format';
 import { NAV, BOTTOM_TABS } from './nav';
@@ -51,7 +51,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="app-bg"><i /></div>
 
       {/* Боковая панель (ноутбук) */}
-      <aside className="glass fixed inset-y-3 left-3 z-30 hidden w-60 flex-col rounded-4xl p-3 lg:flex">
+      <aside className="glass side-panel fixed inset-y-3 left-3 z-30 hidden w-60 flex-col rounded-4xl p-3 lg:flex">
         <div className="flex items-center gap-2 px-3 pb-4 pt-2">
           <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="h-8 w-8" />
           <span className="flex-1 text-lg font-bold tracking-tight">Life OS</span>
@@ -74,6 +74,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         >
           <Sparkles size={16} className="text-accent-teal" /> Помощник <kbd className="ml-1 rounded bg-[rgb(var(--line)/0.1)] px-1.5 text-xs">A</kbd>
         </button>
+        <p className="px-3 pb-1.5 text-[12px] font-semibold uppercase tracking-wide text-muted">Навигация</p>
         <nav className="no-scrollbar -mx-1 flex-1 overflow-y-auto px-1">
           {nav.filter((n) => n.sidebar).map((n) => (
             <SideLink key={n.path} to={n.path} icon={<n.icon size={18} />} label={n.label} badge={n.path === '/inbox' ? inboxCount : 0} />
@@ -126,16 +127,17 @@ function SideLink({ to, icon, label, badge }: { to: string; icon: ReactNode; lab
       to={to}
       end={to === '/'}
       className={({ isActive }) =>
-        cx('focus-ring relative mb-0.5 flex h-10 items-center gap-3 rounded-xl px-3 text-[14px] font-medium transition-colors',
-          isActive ? 'text-fg' : 'text-muted hover:bg-[rgb(var(--line)/0.05)] hover:text-fg')
+        cx('focus-ring relative mb-0.5 flex h-10 items-center gap-3 rounded-2xl px-3 text-[14px] font-medium transition-colors',
+          isActive ? 'nav-active text-fg' : 'text-muted hover:bg-[rgb(var(--line)/0.05)] hover:text-fg')
       }
     >
       {({ isActive }) => (
         <>
-          {isActive && <m.span layoutId="side-active" className="absolute inset-0 -z-10 rounded-xl bg-[rgb(var(--line)/0.09)]" transition={{ type: 'spring', bounce: 0.2, duration: 0.35 }} />}
+          {isActive && <m.span layoutId="side-active" className="nav-pill absolute inset-0 -z-10 rounded-2xl bg-[rgb(var(--line)/0.09)]" transition={{ type: 'spring', bounce: 0.2, duration: 0.35 }} />}
           <span className={isActive ? 'text-accent-teal' : ''}>{icon}</span>
           <span className="flex-1">{label}</span>
           {!!badge && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-sky-400/20 px-1.5 text-[11px] font-semibold text-sky-700 dark:text-sky-200">{badge}</span>}
+          {isActive && !badge && <ChevronRight size={16} className="opacity-80" />}
         </>
       )}
     </NavLink>

@@ -118,3 +118,81 @@ body {
 [data-drop][data-drag-over] { box-shadow: inset 0 0 0 2px rgb(56 189 248 / 0.75); background-color: rgb(56 189 248 / 0.12); }
 /* Пока тащим — колонки не «прилипают», иначе автопрокрутка у края стоит на месте */
 .is-dragging [data-drag-scroll] { scroll-snap-type: none; }
+
+/* =====================================================================================
+   Стиль «Чистый» (по умолчанию): светлый минимализм — серый фон, белые карточки с тонкой рамкой,
+   чёрные кнопки-«пилюли», без размытия. Тёмный вариант — чёрный фон и графитовые карточки.
+   Включается классом .style-clean на <html> (Настройки → Оформление → Стиль). «Стекло» — без класса.
+   ===================================================================================== */
+.style-clean {
+  --fg: 23 23 23;
+  --muted: 92 92 92;        /* #5c5c5c на белом — контраст 6.7:1 */
+  --surface: 255 255 255;
+  --line: 0 0 0;
+  --glass-alpha: 1;
+  --glass-strong: 1;
+  --line-alpha: 0.09;
+  --bg: #ebebeb;
+  --panel: #f7f7f7;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 10px 28px -16px rgb(0 0 0 / 0.14);
+  --accent-ink: #2563eb;
+}
+.style-clean.dark {
+  --fg: 240 240 240;
+  --muted: 163 163 163;     /* на #1c1c1c — контраст 7:1 */
+  --surface: 28 28 28;
+  --line: 255 255 255;
+  --line-alpha: 0.1;
+  --bg: #000000;
+  --panel: #121212;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.5), 0 12px 32px -16px rgb(0 0 0 / 0.8);
+  --accent-ink: #60a5fa;
+}
+.style-clean .app-bg::before, .style-clean .app-bg::after, .style-clean .app-bg > i { display: none; }
+.style-clean .glass, .style-clean .glass-strong {
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  background: rgb(var(--surface));
+  border: 1px solid rgb(var(--line) / var(--line-alpha));
+  box-shadow: var(--shadow);
+}
+/* Главная кнопка, кнопка «+», «сегодня» — чёрные (в тёмной теме — светлые) */
+.style-clean .grad-accent {
+  background: linear-gradient(180deg, #3d3d3d 0%, #0d0d0d 100%);
+  color: #fff !important;
+  box-shadow: 0 8px 18px -8px rgb(0 0 0 / 0.45), inset 0 1px 0 rgb(255 255 255 / 0.12) !important;
+}
+.style-clean.dark .grad-accent {
+  background: linear-gradient(180deg, #ffffff 0%, #d4d4d4 100%);
+  color: #0d0d0d !important;
+  box-shadow: 0 8px 18px -10px rgb(255 255 255 / 0.25) !important;
+}
+.style-clean .grad-text { background: none; color: var(--accent-ink); }
+/* Иконки в заголовках карточек — спокойные, как в макете */
+.style-clean .text-accent-teal { color: rgb(var(--fg) / 0.8); }
+/* Поля — белые «пилюли» с тонкой рамкой */
+.style-clean .field { background: rgb(var(--surface)); border-color: rgb(var(--line) / 0.12); }
+.style-clean input.field, .style-clean select.field { border-radius: 9999px; padding-left: 1.15rem; padding-right: 1.15rem; }
+.style-clean textarea.field { border-radius: 1.5rem; }
+.style-clean .field:focus { border-color: rgb(var(--fg) / 0.5); box-shadow: 0 0 0 3px rgb(var(--fg) / 0.08); }
+/* Боковое меню: активный пункт — чёрная «пилюля» */
+.style-clean .nav-pill { background: #141414 !important; box-shadow: 0 6px 14px -8px rgb(0 0 0 / 0.5); }
+.style-clean.dark .nav-pill { background: #f2f2f2 !important; }
+.style-clean .nav-active, .style-clean .nav-active .text-accent-teal { color: #fff; }
+.style-clean.dark .nav-active, .style-clean.dark .nav-active .text-accent-teal { color: #0d0d0d; }
+.style-clean .side-panel { background: var(--panel); }
+
+/* ---------- Карточки событий (оба стиля): светлая заливка цвета события, рамка, цветной текст ---------- */
+.ev-card {
+  background: color-mix(in srgb, var(--c) 14%, rgb(var(--surface)));
+  border: 1px solid color-mix(in srgb, var(--c) 42%, transparent);
+  color: color-mix(in srgb, var(--c) 58%, #000);
+}
+.dark .ev-card {
+  background: color-mix(in srgb, var(--c) 16%, rgb(var(--surface)));
+  border-color: color-mix(in srgb, var(--c) 45%, transparent);
+  color: color-mix(in srgb, var(--c) 80%, #fff);
+}
+.ev-pill {
+  background: color-mix(in srgb, var(--c) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c) 38%, transparent);
+}
