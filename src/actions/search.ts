@@ -69,7 +69,7 @@ const SOURCES: Source<any>[] = [
   },
   {
     kind: 'event', table: 'events',
-    fields: (e) => ({ title: e.title, text: e.notes }),
+    fields: (e) => ({ title: e.title, text: `${e.notes ?? ''} ${e.place ?? ''}` }),
     title: (e) => e.title,
     meta: (e) => join(day(e.date), e.start ?? 'весь день', e.recurrence ? 'повторяется' : undefined),
     path: (e) => `/calendar?date=${e.date}&open=${enc(e.id)}`,

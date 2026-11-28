@@ -4,7 +4,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ChevronRight, Database, Monitor, Moon, Palette, Sparkles, Sun, Trash2 } from 'lucide-react';
 import { db, DATA_TABLES } from '@/db/db';
-import { useTheme, type ThemeMode } from '@/app/theme';
+import { useTheme, type ThemeMode, type UiStyle } from '@/app/theme';
 import { Button, Card, Chip, PageHeader, Segmented, Switch } from '@/ui/primitives';
 import { useToast } from '@/ui/overlay';
 import { clearDemo, hasDemo, seedDemo } from './demo';
@@ -64,6 +64,14 @@ export default function SettingsPage() {
         <div id="pin" className="scroll-mt-4"><PinCard /></div>
 
         <Card id="look" className="scroll-mt-4" title="Оформление" icon={<Palette size={18} />}>
+          <p className="mb-1.5 text-sm text-muted">Стиль</p>
+          <Segmented<UiStyle>
+            className="mb-3"
+            value={theme.style}
+            onChange={theme.setStyle}
+            options={[{ value: 'clean', label: 'Чистый' }, { value: 'glass', label: 'Стекло' }]}
+          />
+          <p className="mb-1.5 text-sm text-muted">Тема</p>
           <Segmented<ThemeMode>
             value={theme.mode}
             onChange={theme.setMode}
@@ -73,13 +81,13 @@ export default function SettingsPage() {
               { value: 'system', label: <span className="inline-flex items-center gap-1.5"><Monitor size={15} />Как в системе</span> },
             ]}
           />
-          <div className="mt-4 flex items-center gap-3">
+          {theme.style === 'glass' && <div className="mt-4 flex items-center gap-3">
             <div className="flex-1">
               <p className="font-medium">Упростить размытие</p>
               <p className="text-sm text-muted">Быстрее на слабом ноутбуке; карточки станут плотнее.</p>
             </div>
             <Switch checked={theme.lowBlur} onChange={theme.setLowBlur} label="Упростить размытие" />
-          </div>
+          </div>}
           <Link to="/design" className="mt-4 inline-block text-sm text-sky-700 dark:text-sky-300">Открыть витрину дизайн-системы →</Link>
         </Card>
 
