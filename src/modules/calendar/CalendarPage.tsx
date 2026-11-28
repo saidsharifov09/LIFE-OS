@@ -1,26 +1,30 @@
-// Собственный календарь: день, неделя, месяц. События с длительностью, повторами, цветами; связь с задачами.
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+// Собственный календарь: день, неделя, месяц, год. События с длительностью, повторами, цветами,
+// местом и участниками; связь с задачами. Оформление — по макету: карточка с шапкой
+// («Январь 2078», День/Неделя/Месяц/Год, «Сегодня», чёрная «Добавить событие») и цветные карточки событий.
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { AnimatePresence } from 'framer-motion';
-import { ChevronLeft, ChevronRight, Plus, Repeat } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { db } from '@/db/db';
 import type { DateStr, Task } from '@/db/types';
 import { alive, eventsInRange, moveEvent, moveTask, sortTasks, type Occurrence } from '@/actions';
 import {
-  addDays, addMonths, endOfMonth, fmtDayLong, fmtRelative, fromDateStr, minToTime, MONTHS_NOM, startOfMonth,
-  startOfWeek, timeToMin, today, WEEKDAYS_SHORT, MONTHS_GEN,
+  addDays, addMonths, endOfMonth, fmtDayLong, fmtRelative, fromDateStr, MONTHS_NOM, startOfMonth,
+  startOfWeek, today, WEEKDAYS_SHORT, MONTHS_GEN,
 } from '@/lib/dates';
 import { cx } from '@/lib/format';
-import { Button, Card, Empty, PageHeader, Segmented } from '@/ui/primitives';
+import { Button, Card, Empty, Segmented } from '@/ui/primitives';
 import { TaskItem } from '@/modules/tasks/TaskItem';
 import { TaskEditor } from '@/modules/tasks/TaskEditor';
 import { EventEditor } from './EventEditor';
 import { useOpenParam } from '@/app/useOpenParam';
 import { TimeGrid } from './TimeGrid';
+import { EventRow, evVars, usePeopleMap, type PeopleMap } from './EventCard';
 import { useTouchDrag } from '@/ui/touchDrag';
 import { useToast } from '@/ui/overlay';
 
-type View = 'day' | 'week' | 'month';
+type View = 'day' | 'week' | 'month' | 'year';
+const VIEWS: View[] = ['day', 'week', 'month', 'year'];
 
 function useIsWide() {
   const [wide, setWide] = useState(() => matchMedia('(min-width: 640px)').matches);
@@ -34,16 +38,21 @@ function useIsWide() {
 }
 
 export default function CalendarPage() {
-  const [view, setView] = useState<View>(() => (localStorage.getItem('lifeos.calView') as View) ?? 'month');
+  const [view, setView] = useState<View>(() => {
+    const v = localStorage.getItem('lifeos.calView') as View;
+    return VIEWS.includes(v) ? v : 'month';
+  });
   const [cursor, setCursor] = useState<DateStr>(today());
   const [openOcc, setOpenOcc] = useState<Occurrence | null>(null);
   const [creating, setCreating] = useState<{ date: DateStr; start?: string } | null>(null);
   const [task, setTask] = useState<Task | null>(null);
   const wide = useIsWide();
+  const people = usePeopleMap();
 
   const range = useMemo((): [DateStr, DateStr] => {
     if (view === 'day') return [cursor, cursor];
     if (view === 'week') return [startOfWeek(cursor), addDays(startOfWeek(cursor), 6)];
+    if (view === 'year') return [`${cursor.slice(0, 4)}-01-01`, `${cursor.slice(0, 4)}-12-31`];
     return [startOfWeek(startOfMonth(cursor)), addDays(startOfWeek(endOfMonth(cursor)), 6)];
   }, [view, cursor]);
 
@@ -60,52 +69,75 @@ export default function CalendarPage() {
   }, ['open']);
 
   const setViewSaved = (v: View) => { setView(v); try { localStorage.setItem('lifeos.calView', v); } catch { /* ignore */ } };
-  const step = (dir: number) => setCursor((c) => (view === 'day' ? addDays(c, dir) : view === 'week' ? addDays(c, 7 * dir) : addMonths(c, dir)));
+  const step = (dir: number) => setCursor((c) => (
+    view === 'day' ? addDays(c, dir) : view === 'week' ? addDays(c, 7 * dir) : addMonths(c, view === 'year' ? 12 * dir : dir)
+  ));
 
-  const c = fromDateStr(cursor);
-  const title = view === 'month'
-    ? `${MONTHS_NOM[c.getMonth()]} ${c.getFullYear()}`
-    : view === 'week'
-      ? weekTitle(range[0], range[1])
-      : fmtRelative(cursor);
-
+  const c = fromDateStr(view === 'week' ? range[0] : cursor);
+  const title = view === 'year' ? String(c.getFullYear()) : `${MONTHS_NOM[c.getMonth()]} ${c.getFullYear()}`;
+  const subtitle = view === 'day' ? `${fmtRelative(cursor)}${fmtRelative(cursor) !== fmtDayLong(cursor) ? ' · ' + fmtDayLong(cursor) : ''}` : view === 'week' ? weekTitle(range[0], range[1]) : null;
+  
   const weekDays = Array.from({ length: 7 }, (_, i) => addDays(range[0], i));
+  const openDay = (d: DateStr) => { setCursor(d); setViewSaved('day'); };
 
-  return (
-    <>
-      <PageHeader
-        title={title}
-        subtitle={view === 'day' ? fmtDayLong(cursor) : 'Календарь'}
-        action={<Button variant="primary" size="icon" aria-label="Новое событие" onClick={() => setCreating({ date: cursor })}><Plus size={20} /></Button>}
-      />
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <Segmented<View> value={view} onChange={setViewSaved} className="flex-1 sm:max-w-xs" options={[{ value: 'day', label: 'День' }, { value: 'week', label: 'Неделя' }, { value: 'month', label: 'Месяц' }]} />
-        <div className="flex gap-1">
-          <Button size="icon" variant="soft" aria-label="Назад" onClick={() => step(-1)}><ChevronLeft size={20} /></Button>
-          <Button variant="soft" onClick={() => setCursor(today())}>Сегодня</Button>
-          <Button size="icon" variant="soft" aria-label="Вперёд" onClick={() => step(1)}><ChevronRight size={20} /></Button>
+  const header = (
+    <header className={cx('hairline flex flex-col gap-3 border-b p-4 sm:px-6 sm:py-5', view !== 'month' && 'xl:flex-row xl:items-center xl:gap-4')}>
+      <div className="flex min-w-0 flex-1 items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate text-[24px] font-bold leading-tight tracking-tight sm:text-[26px]">{title}</h1>
+          {subtitle && <p className="truncate text-sm text-muted">{subtitle}</p>}
+        </div>
+        <Button size="icon" variant="ghost" className="btn-pill !h-10 !w-10" aria-label="Назад" onClick={() => step(-1)}><ChevronLeft size={20} /></Button>
+        <Button size="icon" variant="ghost" className="btn-pill !h-10 !w-10" aria-label="Вперёд" onClick={() => step(1)}><ChevronRight size={20} /></Button>
+      </div>
+      <div className="flex flex-col gap-3 md:flex-row md:items-center">
+        <Segmented<View>
+          value={view}
+          onChange={setViewSaved}
+          className="seg-pill w-full md:max-w-[22rem] md:flex-1"
+          options={[{ value: 'day', label: 'День' }, { value: 'week', label: 'Неделя' }, { value: 'month', label: 'Месяц' }, { value: 'year', label: 'Год' }]}
+        />
+        <div className="grid grid-cols-2 gap-2 md:ml-auto md:flex md:shrink-0">
+          <Button variant="glass" className="btn-pill" onClick={() => setCursor(today())}>Сегодня</Button>
+          <Button variant="primary" className="btn-pill" icon={<Plus size={18} className="hidden sm:block" />} onClick={() => setCreating({ date: cursor })}>Добавить событие</Button>
         </div>
       </div>
+    </header>
+  );
 
+  const card = (body?: ReactNode) => (
+    <Card pad={false} className="overflow-hidden">
+      {header}
+      {body}
+    </Card>
+  );
+
+  return (
+    <div className="pt-2">
       {view === 'month' && (
-        <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
-          <MonthGrid cursor={cursor} from={range[0]} occ={occ} tasks={tasks} onSelect={setCursor} onOpenDay={(d) => { setCursor(d); setViewSaved('day'); }} />
-          <Agenda date={cursor} occ={occ.filter((o) => o.date === cursor)} tasks={tasks.filter((t) => t.date === cursor)} onOpen={setOpenOcc} onTask={setTask} onAdd={() => setCreating({ date: cursor })} />
+        <div className="grid items-start gap-4 lg:grid-cols-[1fr_340px]">
+          {card(<MonthGrid cursor={cursor} from={range[0]} occ={occ} tasks={tasks} onSelect={setCursor} onOpenDay={openDay} />)}
+          <Agenda date={cursor} people={people} occ={occ.filter((o) => o.date === cursor)} tasks={tasks.filter((t) => t.date === cursor)} onOpen={setOpenOcc} onTask={setTask} onAdd={() => setCreating({ date: cursor })} />
         </div>
       )}
 
       {view === 'week' && (wide ? (
-        <TimeGrid days={weekDays} occurrences={occ} tasks={tasks} onOpen={setOpenOcc} onCreate={(date, start) => setCreating({ date, start })} />
+        card(<TimeGrid bare days={weekDays} people={people} occurrences={occ} tasks={tasks} onOpen={setOpenOcc} onCreate={(date, start) => setCreating({ date, start })} />)
       ) : (
         <div className="space-y-3">
+          {card()}
           {weekDays.map((d) => (
-            <Agenda key={d} date={d} compact occ={occ.filter((o) => o.date === d)} tasks={tasks.filter((t) => t.date === d)} onOpen={setOpenOcc} onTask={setTask} onAdd={() => setCreating({ date: d })} />
+            <Agenda key={d} date={d} compact people={people} occ={occ.filter((o) => o.date === d)} tasks={tasks.filter((t) => t.date === d)} onOpen={setOpenOcc} onTask={setTask} onAdd={() => setCreating({ date: d })} />
           ))}
         </div>
       ))}
 
-      {view === 'day' && (
-        <TimeGrid days={[cursor]} occurrences={occ} tasks={tasks} onOpen={setOpenOcc} onCreate={(date, start) => setCreating({ date, start })} />
+      {view === 'day' && card(
+        <TimeGrid bare days={[cursor]} people={people} occurrences={occ} tasks={tasks} onOpen={setOpenOcc} onCreate={(date, start) => setCreating({ date, start })} />,
+      )}
+
+      {view === 'year' && card(
+        <YearGrid year={Number(cursor.slice(0, 4))} occ={occ} tasks={tasks} onDay={openDay} onMonth={(d) => { setCursor(d); setViewSaved('month'); }} />,
       )}
 
       <EventEditor
@@ -116,7 +148,7 @@ export default function CalendarPage() {
         onClose={() => { setOpenOcc(null); setCreating(null); }}
       />
       <TaskEditor open={!!task} task={task} onClose={() => setTask(null)} />
-    </>
+    </div>
   );
 }
 
@@ -126,6 +158,68 @@ function weekTitle(a: DateStr, b: DateStr) {
   return `${da.getDate()} ${MONTHS_GEN[da.getMonth()].slice(0, 3)} – ${db_.getDate()} ${MONTHS_GEN[db_.getMonth()].slice(0, 3)}`;
 }
 
+/** Вид «Год»: 12 маленьких месяцев, точки в днях с событиями. День → «День», название месяца → «Месяц». */
+function YearGrid({ year, occ, tasks, onDay, onMonth }: {
+  year: number; occ: Occurrence[]; tasks: Task[]; onDay: (d: DateStr) => void; onMonth: (d: DateStr) => void;
+}) {
+  const t0 = today();
+  const byDay = useMemo(() => {
+    const m = new Map<DateStr, string[]>();
+    for (const o of occ) m.set(o.date, [...(m.get(o.date) ?? []), o.event.color]);
+    return m;
+  }, [occ]);
+  const taskDays = useMemo(() => new Set(tasks.filter((t) => !t.done).map((t) => t.date!)), [tasks]);
+  const curRef = useRef<HTMLElement>(null);
+  // Текущий год: сразу показать текущий месяц (на iPhone месяцы идут одной колонкой)
+  useEffect(() => { if (!matchMedia('(min-width: 640px)').matches) curRef.current?.scrollIntoView({ block: 'start' }); }, [year]);
+  return (
+    <div className="grid gap-x-6 gap-y-6 p-4 sm:grid-cols-2 sm:p-6 lg:grid-cols-3 2xl:grid-cols-4">
+      {MONTHS_NOM.map((name, mi) => {
+        const first = `${year}-${String(mi + 1).padStart(2, '0')}-01`;
+        const from = startOfWeek(first);
+        const lead = Math.round((fromDateStr(first).getTime() - fromDateStr(from).getTime()) / 86400000);
+        const days = fromDateStr(endOfMonth(first)).getDate();
+        const isCur = t0.slice(0, 7) === first.slice(0, 7);
+        return (
+          <section key={mi} ref={isCur ? curRef : undefined} className="scroll-mt-4" aria-label={`${name} ${year}`}>
+            <button type="button" onClick={() => onMonth(first)} className={cx('focus-ring mb-2 rounded-lg px-1 text-[15px] font-semibold hover:underline', isCur && 'text-blue-700 dark:text-blue-400')}>
+              {name}
+            </button>
+            <div className="grid grid-cols-7 text-center text-[10px] font-semibold uppercase tracking-wide text-muted">
+              {WEEKDAYS_SHORT.map((w) => <span key={w} className="py-1">{w}</span>)}
+            </div>
+            <div className="grid grid-cols-7 gap-y-0.5 text-center">
+              {Array.from({ length: lead }, (_, i) => <span key={'l' + i} aria-hidden="true" />)}
+              {Array.from({ length: days }, (_, i) => {
+                const d = `${first.slice(0, 8)}${String(i + 1).padStart(2, '0')}`;
+                const colors = byDay.get(d) ?? [];
+                const hasTask = taskDays.has(d);
+                return (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => onDay(d)}
+                    aria-label={`${fmtDayLong(d)}${colors.length ? `, событий: ${colors.length}` : ''}${hasTask ? ', есть задачи' : ''}`}
+                    className="focus-ring relative mx-auto flex h-9 w-9 flex-col items-center justify-center rounded-full text-[13px] font-medium tabular-nums hover:bg-[rgb(var(--line)/0.06)]"
+                  >
+                    <span className={cx('grid h-7 w-7 place-items-center rounded-full', d === t0 && 'grad-accent font-bold')}>{i + 1}</span>
+                    {(colors.length > 0 || hasTask) && (
+                      <span className="absolute bottom-0 flex gap-0.5">
+                        {[...new Set(colors)].slice(0, 3).map((c) => <span key={c} className="ev-dot" style={evVars(c)} />)}
+                        {!colors.length && hasTask && <span className="ev-dot" style={evVars('#14b8a6')} />}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
 function MonthGrid({ cursor, from, occ, tasks, onSelect, onOpenDay }: {
   cursor: DateStr; from: DateStr; occ: Occurrence[]; tasks: Task[]; onSelect: (d: DateStr) => void; onOpenDay: (d: DateStr) => void;
 }) {
@@ -133,8 +227,8 @@ function MonthGrid({ cursor, from, occ, tasks, onSelect, onOpenDay }: {
   const month = cursor.slice(0, 7);
   const weeks = Math.round((fromDateStr(addDays(startOfWeek(endOfMonth(cursor)), 7)).getTime() - fromDateStr(from).getTime()) / (7 * 86400000));
   return (
-    <Card pad={false} className="p-2 sm:p-3">
-      <div className="grid grid-cols-7 pb-1 text-center text-[11px] font-medium uppercase text-muted">
+    <div className="p-2 sm:p-4">
+      <div className="grid grid-cols-7 pb-2 text-center text-[11px] font-semibold uppercase tracking-wide text-muted">
         {WEEKDAYS_SHORT.map((w) => <div key={w}>{w}</div>)}
       </div>
       <div className="grid grid-cols-7 gap-1">
@@ -150,22 +244,22 @@ function MonthGrid({ cursor, from, occ, tasks, onSelect, onOpenDay }: {
               onDoubleClick={() => onOpenDay(d)}
               className={cx(
                 'drop-zone focus-ring flex min-h-[3.4rem] flex-col items-center rounded-2xl p-1 text-left transition sm:min-h-[5.5rem] sm:items-stretch',
-                d === cursor ? 'bg-sky-400/15 ring-1 ring-sky-400/50' : 'hover:bg-[rgb(var(--line)/0.05)]',
+                d === cursor ? 'bg-[rgb(var(--line)/0.06)] ring-1 ring-[rgb(var(--fg)/0.35)]' : 'hover:bg-[rgb(var(--line)/0.05)]',
                 !inMonth && 'text-muted',
               )}
               aria-label={`${fmtRelative(d)}: событий ${dayOcc.length}, задач ${dayTasks.length}`}
             >
-              <span className={cx('grid h-7 w-7 place-items-center rounded-full text-[13px] tabular-nums sm:mb-0.5', inMonth ? 'font-semibold' : 'font-normal', d === t0 && 'grad-accent text-slate-950')}>
+              <span className={cx('grid h-7 w-7 place-items-center rounded-full text-[13px] tabular-nums sm:mb-0.5', inMonth ? 'font-semibold' : 'font-normal', d === t0 && 'grad-accent text-slate-950 sm:self-start')}>
                 {fromDateStr(d).getDate()}
               </span>
               {/* iPhone: точки, ноутбук: названия */}
               <span className="mt-0.5 flex flex-wrap justify-center gap-0.5 sm:hidden">
-                {dayOcc.slice(0, 3).map((o, i) => <span key={i} className="h-1.5 w-1.5 rounded-full" style={{ background: o.event.color }} />)}
+                {dayOcc.slice(0, 3).map((o, i) => <span key={i} className="ev-dot" style={evVars(o.event.color)} />)}
                 {dayTasks.length > 0 && <span className="h-1.5 w-1.5 rounded-full bg-teal-300/70 ring-1 ring-teal-400" />}
               </span>
               <span className="hidden space-y-0.5 sm:block">
                 {dayOcc.slice(0, 2).map((o, i) => (
-                  <DraggableEvent as="span" key={i} occ={o} className="block cursor-grab truncate rounded-md px-1 text-[11px]" style={{ background: o.event.color + '33' }}>{o.event.start ? o.event.start + ' ' : ''}{o.event.title}</DraggableEvent>
+                  <DraggableEvent as="span" key={i} occ={o} className="ev-card block cursor-grab truncate rounded-full px-2 py-px text-[11px] font-semibold" style={evVars(o.event.color)}>{o.event.start ? o.event.start + ' ' : ''}{o.event.title}</DraggableEvent>
                 ))}
                 {(dayOcc.length > 2 || dayTasks.length > 0) && (
                   <span className="block truncate px-1 text-[10px] text-muted">
@@ -181,18 +275,18 @@ function MonthGrid({ cursor, from, occ, tasks, onSelect, onOpenDay }: {
         <span className="sm:hidden">Перенести: удерживайте событие или задачу в списке дня и ведите пальцем на нужный день.</span>
         <span className="hidden sm:inline">Перенести: перетащите событие на другой день (или из списка справа).</span>
       </p>
-    </Card>
+    </div>
   );
 }
 
-function Agenda({ date, occ, tasks, onOpen, onTask, onAdd, compact }: {
-  date: DateStr; occ: Occurrence[]; tasks: Task[]; onOpen: (o: Occurrence) => void; onTask: (t: Task) => void; onAdd: () => void; compact?: boolean;
+function Agenda({ date, occ, tasks, people, onOpen, onTask, onAdd, compact }: {
+  date: DateStr; occ: Occurrence[]; tasks: Task[]; people: PeopleMap; onOpen: (o: Occurrence) => void; onTask: (t: Task) => void; onAdd: () => void; compact?: boolean;
 }) {
   const empty = !occ.length && !tasks.length;
   return (
     <Card
       data-drop={`day:${date}`}
-      title={<span className={date === today() ? 'text-teal-700 dark:text-accent-teal' : ''}>{fmtRelative(date)}</span>}
+      title={<span className={date === today() ? 'text-blue-700 dark:text-blue-400' : ''}>{fmtRelative(date)}</span>}
       action={<Button size="sm" variant="ghost" onClick={onAdd} aria-label="Добавить событие"><Plus size={16} /></Button>}
       className={cx('drop-zone', compact && '!py-3')}
     >
@@ -201,15 +295,8 @@ function Agenda({ date, occ, tasks, onOpen, onTask, onAdd, compact }: {
       ) : (
         <div className="space-y-2">
           {occ.map((o) => (
-            <DraggableEvent key={o.event.id + o.date} occ={o} onClick={() => onOpen(o)} className="focus-ring flex w-full items-center gap-3 rounded-2xl px-2 py-1.5 text-left hover:bg-[rgb(var(--line)/0.05)]">
-              <span className="h-9 w-1.5 shrink-0 rounded-full" style={{ background: o.event.color }} />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[15px] font-medium">{o.event.title}</span>
-                <span className="flex items-center gap-1.5 text-xs text-muted">
-                  {o.event.start ? `${o.event.start}–${minToTime(timeToMin(o.event.start) + o.event.duration)}` : 'Весь день'}
-                  {o.event.recurrence && <Repeat size={11} />}
-                </span>
-              </span>
+            <DraggableEvent key={o.event.id + o.date} occ={o} onClick={() => onOpen(o)} className="focus-ring block w-full rounded-2xl">
+              <EventRow ev={o.event} people={people} />
             </DraggableEvent>
           ))}
           {tasks.length > 0 && (

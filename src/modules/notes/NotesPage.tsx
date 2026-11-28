@@ -142,7 +142,7 @@ function SectionButton({ active, onClick, icon, name, count }: { active: boolean
   return (
     <button onClick={onClick} aria-current={active ? 'true' : undefined}
       className={cx('focus-ring inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium transition lg:h-10 lg:w-full lg:rounded-2xl lg:text-sm',
-        active ? 'bg-sky-400/20 text-sky-700 ring-1 ring-sky-400/50 dark:text-sky-200' : 'bg-[rgb(var(--line)/0.06)] text-muted hover:text-fg lg:bg-transparent')}>
+        active ? 'chip-active bg-sky-400/20 text-sky-700 ring-1 ring-sky-400/50 dark:text-sky-200' : 'bg-[rgb(var(--line)/0.06)] text-muted hover:text-fg lg:bg-transparent')}>
       <span aria-hidden>{icon}</span>
       <span className="lg:flex-1 lg:truncate lg:text-left">{name}</span>
       {count > 0 && <span className="text-xs tabular-nums opacity-70">{count}</span>}

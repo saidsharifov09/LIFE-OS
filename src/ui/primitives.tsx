@@ -97,7 +97,7 @@ export function Chip({
       aria-pressed={onClick && active !== undefined ? active : undefined}
       className={cx(
         'focus-ring inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium transition',
-        active ? 'bg-sky-400/20 text-sky-700 ring-1 ring-sky-400/50 dark:text-sky-200' : 'bg-[rgb(var(--line)/0.06)] text-muted hover:text-fg',
+        active ? 'chip-active bg-sky-400/20 text-sky-700 ring-1 ring-sky-400/50 dark:text-sky-200' : 'bg-[rgb(var(--line)/0.06)] text-muted hover:text-fg',
         onClick && 'active:scale-95',
         className,
       )}

@@ -29,10 +29,6 @@ export async function seedDemo() {
     await setTop(b.id, t);
     await setTop(c.id, t);
 
-    await addEvent({ title: 'Созвон с командой', date: t, start: '10:00', duration: 45, color: '#a78bfa', demo });
-    await addEvent({ title: 'Обед с Али', date: t, start: '13:30', duration: 60, color: '#fbbf24', demo });
-    await addEvent({ title: 'Спортзал', date: startOfWeek(t), start: '08:00', duration: 90, color: '#34d399', recurrence: { freq: 'weekly', interval: 1, days: [1, 3] }, demo });
-    await addEvent({ title: 'День рождения Зарины', date: addDays(t, 4), start: null, duration: 0, color: '#f472b6', demo });
 
     await addExpense({ amount: 250, note: 'Кофе', category: 'cafe', date: t, demo });
     await addExpense({ amount: 1840, note: 'Продукты', category: 'food', date: addDays(t, -1), demo });
@@ -77,8 +73,17 @@ export async function seedDemo() {
     await markLater(seen.id);
     const zarina = await addPerson({ name: 'Зарина', relation: 'Друг', color: '#f472b6', birthday: addDays(t, 4).slice(5), birthYear: 1996, topics: ['Рассказать про новую работу', 'Вернуть книгу'], lastContact: addDays(t, -9), contactEvery: 14, demo });
     const mom = await addPerson({ name: 'Мама', relation: 'Семья', color: '#34d399', favorite: true, birthday: '03-08', lastContact: addDays(t, -1), contactEvery: 3, demo });
-    await addPerson({ name: 'Али', relation: 'Друг', color: '#fbbf24', birthday: addDays(t, 40).slice(5), topics: ['Билеты на футбол'], lastContact: addDays(t, -25), contactEvery: 14, demo });
-    await addPerson({ name: 'Брат', relation: 'Семья', color: '#38bdf8', demo });
+    const ali = await addPerson({ name: 'Али', relation: 'Друг', color: '#fbbf24', birthday: addDays(t, 40).slice(5), topics: ['Билеты на футбол'], lastContact: addDays(t, -25), contactEvery: 14, demo });
+    const brother = await addPerson({ name: 'Брат', relation: 'Семья', color: '#38bdf8', demo });
+
+    // События — с местом и участниками, как в макете календаря
+    await addEvent({ title: 'Созвон с командой', date: t, start: '10:00', duration: 45, color: '#6366f1', demo });
+    await addEvent({ title: 'Обед с Али', date: t, start: '13:30', duration: 60, color: '#fbbf24', place: 'Кафе «Чайхана»', personIds: [ali.id], demo });
+    await addEvent({ title: 'Спортзал', date: startOfWeek(t), start: '08:00', duration: 90, color: '#10b981', recurrence: { freq: 'weekly', interval: 1, days: [1, 3] }, demo });
+    await addEvent({ title: 'День рождения Зарины', date: addDays(t, 4), start: null, duration: 0, color: '#f472b6', demo });
+    await addEvent({ title: 'Семейный ужин', date: addDays(t, 1), start: '18:30', duration: 120, color: '#fb923c', place: 'Дома у мамы', personIds: [mom.id, brother.id, zarina.id], demo });
+    await addEvent({ title: 'Выставка', date: addDays(t, 2), start: '14:00', duration: 150, color: '#2dd4bf', place: 'Музей современного искусства', personIds: [zarina.id], demo });
+    await addEvent({ title: 'Футбол', date: addDays(t, 3), start: '19:00', duration: 30, color: '#3b82f6', personIds: [ali.id, brother.id], demo });
     await addLogEntry({ text: 'Утренняя прогулка в парке', kind: 'place', date: t, time: '08:10', demo });
     await addLogEntry({ text: 'Позвонил маме, обсудили выходные', kind: 'people', date: addDays(t, -1), time: '19:30', personIds: [mom.id], demo });
     await addLogEntry({ text: 'Узнал, что 20 минут ходьбы помогают сосредоточиться', kind: 'learned', date: addDays(t, -1), time: '12:00', demo });
