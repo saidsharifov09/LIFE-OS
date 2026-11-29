@@ -70,7 +70,7 @@ export function Sidebar({ nav, inboxCount, onNavigate, onClose, onCapture, onAss
         </button>
       </div>
 
-      <nav aria-label="Разделы" className="no-scrollbar -mx-1 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-1">
+      <nav aria-label="Разделы" className="nav-scroll no-scrollbar -mx-1 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-1 pb-3">
         <Group id="main" title="Навигация" items={main} inboxCount={inboxCount} onNavigate={go} />
         {more.length > 0 && <Group id="more" title="Ещё" items={more} inboxCount={inboxCount} onNavigate={go} />}
       </nav>

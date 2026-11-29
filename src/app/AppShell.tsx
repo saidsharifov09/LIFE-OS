@@ -73,9 +73,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           aria-modal="true"
           aria-label="Все разделы"
           data-drawer=""
+          tabIndex={-1}
           data-dragging={drawer.drag !== null ? '' : undefined}
           data-open={drawer.open || drawer.drag !== null ? '' : undefined}
-          className="sidebar sidebar-drawer fixed inset-y-0 left-0 z-50 flex flex-col"
+          className="sidebar sidebar-drawer fixed inset-y-0 left-0 z-50 flex flex-col outline-none"
           style={{ transform: drawer.drag !== null ? `translateX(calc(${drawer.drag}px - 100%))` : drawer.open ? 'translateX(0)' : 'translateX(-100%)' }}
         >
           <Sidebar nav={nav} inboxCount={inboxCount} pin={pin} onNavigate={drawer.close} onClose={drawer.close} onCapture={() => open()} onAssistant={() => assistant.open()} />
