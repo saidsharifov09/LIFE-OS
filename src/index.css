@@ -244,7 +244,7 @@ body {
 .nav-item[aria-current="page"] .nav-badge { background: rgb(255 255 255 / 0.18); color: inherit; }
 .style-clean.dark .nav-item[aria-current="page"] .nav-badge { background: rgb(0 0 0 / 0.12); }
 /* Список разделов прокручивается: снизу мягкое затухание — видно, что есть ещё пункты */
-.nav-scroll { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--sp-6)), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - var(--sp-6)), transparent); }
+.nav-scroll { scroll-padding-block: var(--sp-8); -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--sp-6)), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - var(--sp-6)), transparent); }
 .search-pill {
   display: flex; align-items: center; gap: var(--sp-2); height: var(--tap); padding: 0 var(--sp-2) 0 var(--sp-4);
   border-radius: var(--r-pill); background: var(--ds-surface, rgb(var(--surface) / 0.6));

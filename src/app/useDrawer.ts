@@ -71,7 +71,10 @@ export function useDrawer() {
     // Фокус — на саму панель (без рамки фокуса на касание); активный пункт прокручиваем в видимую часть списка
     const t = setTimeout(() => {
       panelRef.current?.focus({ preventScroll: true });
-      panelRef.current?.querySelector<HTMLElement>('nav [aria-current="page"]')?.scrollIntoView({ block: 'nearest' });
+      const list = panelRef.current?.querySelector<HTMLElement>('nav');
+      const active = list?.querySelector<HTMLElement>('[aria-current="page"]');
+      if (active) active.scrollIntoView({ block: 'nearest' });
+      else if (list) list.scrollTop = 0;
     }, 50);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') { setOpen(false); return; }
