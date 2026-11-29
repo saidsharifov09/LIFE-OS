@@ -246,7 +246,7 @@ function BotMessage({ m, update, go, onRephrase }: {
           )}
         </div>
       )}
-      {m.by === 'cloud' && <p className="px-1 text-[11px] text-muted">разобрал облачный ИИ{m.provider ? ` · ${PROVIDER_LABEL[m.provider as keyof typeof PROVIDER_LABEL] ?? m.provider}` : ''}</p>}
+      {m.by === 'cloud' && <p className="px-1 text-[12px] text-muted">разобрал облачный ИИ{m.provider ? ` · ${PROVIDER_LABEL[m.provider as keyof typeof PROVIDER_LABEL] ?? m.provider}` : ''}</p>}
     </div>
   );
 }

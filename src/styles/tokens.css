@@ -1,0 +1,146 @@
+/* =====================================================================================
+   Дизайн-токены стиля «Чистый» (Этап 12, спецификация — docs/DESIGN-SPEC.md).
+   Три уровня: базовые значения → смысловые (--ds-bg-*, --ds-text-*) → компонентов (--nav-*, --ev-*).
+   В компонентах — только смысловые токены и токены компонентов, без «случайных» чисел.
+   Цвета, которые нужны Tailwind с прозрачностью, — RGB-тройки (--fg, --muted, --surface, --line).
+   ===================================================================================== */
+:root {
+  /* ---- Шрифт ---- */
+  --font-sans: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, system-ui, sans-serif;
+
+  /* ---- Шкала шрифтов: размер / межстрочный ---- */
+  --fs-title: 22px;   --lh-title: 28px;    /* «Ноябрь 2026», заголовок экрана */
+  --fs-group: 15px;   --lh-group: 20px;    /* «Навигация», «Ещё» */
+  --fs-nav: 14px;     --lh-nav: 20px;      /* пункт меню */
+  --fs-body: 15px;    --lh-body: 22px;
+  --fs-small: 13px;   --lh-small: 16px;    /* шапка дня, название события */
+  --fs-caption: 12px; --lh-caption: 16px;  /* часы, «пилюли», подписи — минимум 12 px */
+  --fs-input: 16px;                        /* поля ввода: меньше — iPhone приближает экран */
+
+  /* ---- Сетка 4/8 ---- */
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px; --sp-8: 32px;
+
+  /* ---- Радиусы, линии ---- */
+  --r-card: 24px;
+  --r-event: 12px;
+  --r-pill: 9999px;
+  --bw: 1px;
+
+  /* ---- Размеры компонентов ---- */
+  --sidebar-w: 296px;
+  --drawer-w: min(86vw, 320px);
+  --nav-item-h: 44px;
+  --nav-icon: 22px;
+  --nav-icon-stroke: 1.5;
+  --nav-pad-x: 20px;          /* от края «пилюли» до иконки */
+  --nav-gap: 20px;            /* от иконки до подписи */
+  --fw-nav: 600;
+  --tap: 44px;                 /* минимальная зона нажатия */
+  --tabbar-h: 64px;
+  --fab: 56px;
+
+  /* ---- Движение ---- */
+  --dur-drawer: 280ms;
+  --dur-fade: 200ms;
+  --dur-view: 180ms;
+  --dur-press: 120ms;
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);   /* как у шторок iOS */
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --scrim: rgb(0 0 0 / 0.32);
+}
+
+/* ---------- Светлая тема «Чистого» (замер по макету) ---------- */
+/* :root.style-clean — сильнее, чем :root «Стекла» в index.css */
+:root.style-clean {
+  --ds-bg-app: #f7f7f7;        /* область контента (в макете — фон окна) */
+  --ds-bg-panel: #fafafa;      /* боковая панель */
+  --ds-panel-border: #efefef;  /* панель отделена в основном тоном */
+  --ds-surface: #ffffff;       /* карточки */
+  --ds-border: #e6e6e6;        /* рамки карточек и панели */
+  --ds-grid-line: #efefef;     /* линии часов календаря */
+  --ds-text: #1f1f1f;
+  --ds-text-secondary: #5e5e5e;
+  --ds-hover: rgb(0 0 0 / 0.04);
+  --ds-press: rgb(0 0 0 / 0.06);
+  --ds-focus: #1f1f1f;
+  --ds-today: #2563eb;
+  --ds-now: #ef4444;
+  --ds-shadow-card: 0 1px 2px rgb(0 0 0 / 0.04), 0 8px 24px -12px rgb(0 0 0 / 0.08);
+  --ds-shadow-drawer: 0 0 0 1px rgb(0 0 0 / 0.04), 24px 0 48px -16px rgb(0 0 0 / 0.18);
+
+  /* Активный пункт меню — тёмная «пилюля» (как Dashboard) */
+  --nav-active-bg: linear-gradient(180deg, #646464 0%, #252525 45%, #111111 100%);
+  --nav-active-fg: #ffffff;
+  --nav-active-shadow: 0 8px 18px -8px rgb(0 0 0 / 0.55), 0 2px 4px -2px rgb(0 0 0 / 0.3), inset 0 1px 0 rgb(255 255 255 / 0.18);
+  --nav-fg: #5e5e5e;           /* подписи пунктов — спокойнее заголовков */
+  --nav-icon-fg: #737373;
+  --ds-shadow-tabbar: 0 -8px 24px -16px rgb(0 0 0 / 0.14);
+
+  /* Пары цветов событий (фон / рамка / текст), контраст текста ≥ 4.5:1 и на фоне, и на «пилюле» — docs/DESIGN-SPEC.md */
+  --ev-blue-bg: #EAF1FF; --ev-blue-border: #C3D5FA; --ev-blue-text: #1D5BD6;
+  --ev-teal-bg: #E6F6F3; --ev-teal-border: #A9E0D5; --ev-teal-text: #0A7363;
+  --ev-green-bg: #E9F7EC; --ev-green-border: #AEDFB9; --ev-green-text: #157638;
+  --ev-pink-bg: #FDEDF3; --ev-pink-border: #F5BCD1; --ev-pink-text: #BE1F62;
+  --ev-orange-bg: #FFF1E7; --ev-orange-border: #F8CBA8; --ev-orange-text: #AF460A;
+  --ev-sky-bg: #E6F5FB; --ev-sky-border: #A9D9EE; --ev-sky-text: #0B6B94;
+  --ev-violet-bg: #F2EEFE; --ev-violet-border: #D2C6F7; --ev-violet-text: #6537C9;
+  --ev-red-bg: #FDEEEE; --ev-red-border: #F3BEBE; --ev-red-text: #B42323;
+
+  /* Совместимость с Tailwind-утилитами (RGB-тройки) */
+  --fg: 31 31 31;
+  --muted: 94 94 94;
+  --surface: 255 255 255;
+  --line: 0 0 0;
+  --line-alpha: 0.09;
+  --bg: var(--ds-bg-app);
+  --panel: var(--ds-bg-panel);
+  --shadow: var(--ds-shadow-card);
+  --accent-ink: var(--ds-today);
+}
+
+/* ---------- Тёмная тема «Чистого» (по тёмному макету + своё) ---------- */
+:root.style-clean.dark {
+  --ds-bg-app: #000000;
+  --ds-bg-panel: #111111;
+  --ds-panel-border: #262626;
+  --ds-surface: #1c1c1c;
+  --ds-border: #2e2e2e;
+  --ds-grid-line: #262626;
+  --ds-text: #f2f2f2;
+  --ds-text-secondary: #a3a3a3;
+  --ds-hover: rgb(255 255 255 / 0.05);
+  --ds-press: rgb(255 255 255 / 0.08);
+  --ds-focus: #f2f2f2;
+  --ds-today: #60a5fa;
+  --ds-now: #f87171;
+  --ds-shadow-card: 0 1px 2px rgb(0 0 0 / 0.5), 0 12px 32px -16px rgb(0 0 0 / 0.8);
+  --ds-shadow-drawer: 0 0 0 1px rgb(255 255 255 / 0.06), 24px 0 48px -16px rgb(0 0 0 / 0.7);
+
+  --nav-active-bg: linear-gradient(180deg, #ffffff 0%, #e4e4e4 100%);
+  --nav-active-fg: #111111;
+  --nav-active-shadow: 0 6px 14px -8px rgb(255 255 255 / 0.2);
+  --nav-fg: #c4c4c4;
+  --nav-icon-fg: #9a9a9a;
+  --ds-shadow-tabbar: 0 -8px 24px -16px rgb(0 0 0 / 0.8);
+
+
+  --ev-blue-bg: #202A3B; --ev-blue-border: #284573; --ev-blue-text: #7AA7FF;
+  --ev-teal-bg: #1B322F; --ev-teal-border: #195A53; --ev-teal-text: #2DD4BF;
+  --ev-green-bg: #1D3425; --ev-green-border: #1E6036; --ev-green-text: #4ADE80;
+  --ev-pink-bg: #39222E; --ev-pink-border: #6F2E4E; --ev-pink-text: #F472B6;
+  --ev-orange-bg: #3B281B; --ev-orange-border: #743F1A; --ev-orange-text: #FB923C;
+  --ev-sky-bg: #1A2F39; --ev-sky-border: #16536E; --ev-sky-text: #38BDF8;
+  --ev-violet-bg: #2C253B; --ev-violet-border: #483673; --ev-violet-text: #A78BFA;
+  --ev-red-bg: #3A2222; --ev-red-border: #702C2C; --ev-red-text: #F87171;
+
+  --fg: 242 242 242;
+  --muted: 163 163 163;
+  --surface: 28 28 28;
+  --line: 255 255 255;
+  --line-alpha: 0.1;
+}
+
+/* «Уменьшение движения» — всё мгновенно */
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-drawer: 0ms; --dur-fade: 0ms; --dur-view: 0ms; --dur-press: 0ms; }
+}

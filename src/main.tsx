@@ -14,6 +14,8 @@ if (/access_token=/.test(location.hash)) {
 } else if (/error_description=/.test(location.hash)) {
   history.replaceState(null, '', `${location.pathname}#/settings#sync`);
 }
+import '@fontsource-variable/inter';
+import './styles/tokens.css';
 import './index.css';
 
 // Сервис-воркер: офлайн-работа и автообновление приложения.

@@ -50,7 +50,8 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest}'],
+        // Шрифт Inter — только латиница и кириллица (остальные наборы браузер не запрашивает)
+        globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest}', '**/inter-{latin,latin-ext,cyrillic,cyrillic-ext}-wght-*.woff2'],
         navigateFallback: '/LIFE-OS/index.html',
         // Приём push-уведомлений (Настройки → Уведомления)
         importScripts: ['push-sw.js'],

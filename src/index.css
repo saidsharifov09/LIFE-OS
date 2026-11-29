@@ -97,6 +97,7 @@ body {
 
 /* Безопасные зоны iPhone (вырез и полоска «домой») */
 .pt-safe { padding-top: env(safe-area-inset-top); }
+.px-safe { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
 .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
 .bottom-safe { bottom: calc(env(safe-area-inset-bottom) + 0.75rem); }
 
@@ -124,37 +125,17 @@ body {
    чёрные кнопки-«пилюли», без размытия. Тёмный вариант — чёрный фон и графитовые карточки.
    Включается классом .style-clean на <html> (Настройки → Оформление → Стиль). «Стекло» — без класса.
    ===================================================================================== */
-.style-clean {
-  --fg: 23 23 23;
-  --muted: 92 92 92;        /* #5c5c5c на белом — контраст 6.7:1 */
-  --surface: 255 255 255;
-  --line: 0 0 0;
-  --glass-alpha: 1;
-  --glass-strong: 1;
-  --line-alpha: 0.09;
-  --bg: #ebebeb;
-  --panel: #f7f7f7;
-  --shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 10px 28px -16px rgb(0 0 0 / 0.14);
-  --accent-ink: #2563eb;
-}
-.style-clean.dark {
-  --fg: 240 240 240;
-  --muted: 163 163 163;     /* на #1c1c1c — контраст 7:1 */
-  --surface: 28 28 28;
-  --line: 255 255 255;
-  --line-alpha: 0.1;
-  --bg: #000000;
-  --panel: #121212;
-  --shadow: 0 1px 2px rgb(0 0 0 / 0.5), 0 12px 32px -16px rgb(0 0 0 / 0.8);
-  --accent-ink: #60a5fa;
-}
+/* Значения цветов «Чистого» (--fg, --muted, --surface…) — в src/styles/tokens.css */
 .style-clean .app-bg::before, .style-clean .app-bg::after, .style-clean .app-bg > i { display: none; }
 .style-clean .glass, .style-clean .glass-strong {
   -webkit-backdrop-filter: none; backdrop-filter: none;
-  background: rgb(var(--surface));
-  border: 1px solid rgb(var(--line) / var(--line-alpha));
-  box-shadow: var(--shadow);
+  background: var(--ds-surface);
+  border: var(--bw) solid var(--ds-border);
+  box-shadow: var(--ds-shadow-card);
 }
+.style-clean .focus-ring:focus-visible { --tw-ring-color: var(--ds-focus); }
+/* Поля ввода не мельче 16 px — иначе iPhone приближает экран при касании */
+:where(input, select, textarea) { font-size: var(--fs-input); }
 /* Главная кнопка, кнопка «+», «сегодня» — чёрные (в тёмной теме — светлые) */
 .style-clean .grad-accent {
   background: linear-gradient(180deg, #3d3d3d 0%, #0d0d0d 100%);
@@ -177,12 +158,7 @@ body {
 /* Выбранный чип — чёрная «пилюля» (в тёмной теме — светлая) */
 .style-clean .chip-active { background: #141414; color: #fff; --tw-ring-color: transparent; }
 .style-clean.dark .chip-active { background: #f2f2f2; color: #0d0d0d; }
-/* Боковое меню: активный пункт — чёрная «пилюля» */
-.style-clean .nav-pill { background: #141414 !important; box-shadow: 0 6px 14px -8px rgb(0 0 0 / 0.5); }
-.style-clean.dark .nav-pill { background: #f2f2f2 !important; }
-.style-clean .nav-active, .style-clean .nav-active .text-accent-teal { color: #fff; }
-.style-clean.dark .nav-active, .style-clean.dark .nav-active .text-accent-teal { color: #0d0d0d; }
-.style-clean .side-panel { background: var(--panel); }
+/* Боковое меню и нижняя панель — см. «Навигация» ниже */
 
 /* ---------- Карточки событий (оба стиля): светлая заливка цвета события, рамка, цветной текст ---------- */
 /* Доля цвета в тексте подобрана под контраст ≥ 4.5:1 для всех цветов EVENT_COLORS (и на «пилюле»). */
@@ -212,3 +188,99 @@ body {
 .style-clean .seg-pill > button { border-radius: 9999px; }
 .style-clean .seg-pill > button > span { border-radius: 9999px; }
 .style-clean .btn-pill { border-radius: 9999px; }
+
+/* =====================================================================================
+   Навигация (Этап 12): боковая панель — постоянная на ≥1024 px, выезжающая на телефоне;
+   нижняя панель телефона: День, Задачи, «+», Календарь, «☰ Всё». Все значения — токены.
+   ===================================================================================== */
+@layer components {
+.sidebar {
+  width: var(--sidebar-w);
+  background: var(--ds-bg-panel, rgb(var(--surface) / 0.9));
+  border-right: var(--bw) solid var(--ds-panel-border, rgb(var(--line) / var(--line-alpha)));
+  padding: calc(env(safe-area-inset-top) + var(--sp-4)) var(--sp-4) calc(env(safe-area-inset-bottom) + var(--sp-4)) calc(env(safe-area-inset-left) + var(--sp-4));
+}
+:root:not(.style-clean) .sidebar { -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); }
+.sidebar-drawer {
+  width: var(--drawer-w);
+  box-shadow: var(--ds-shadow-drawer, 0 0 40px rgb(0 0 0 / 0.3));
+  /* Закрытая панель скрыта от фокуса и экранного диктора — после того, как уехала */
+  visibility: hidden;
+  transition: transform var(--dur-drawer) var(--ease-sheet), visibility 0s linear var(--dur-drawer);
+  will-change: transform;
+}
+.sidebar-drawer[data-open] { visibility: visible; transition: transform var(--dur-drawer) var(--ease-sheet), visibility 0s; }
+.sidebar-drawer[data-dragging] { transition: none; }
+.drawer-scrim { background: var(--scrim); transition: opacity var(--dur-fade) var(--ease-out); }
+
+.nav-item {
+  position: relative; display: flex; align-items: center; gap: var(--nav-gap);
+  min-height: var(--nav-item-h); padding: 0 var(--sp-5) 0 var(--nav-pad-x); border-radius: var(--r-pill);
+  font-size: var(--fs-nav); line-height: var(--lh-nav); font-weight: var(--fw-nav);
+  color: var(--nav-fg, rgb(var(--fg) / 0.8));
+  transition: background-color var(--dur-press) var(--ease-out), transform var(--dur-press) var(--ease-out);
+}
+.nav-item:hover { background: var(--ds-hover, rgb(var(--line) / 0.05)); }
+.nav-item:active { background: var(--ds-press, rgb(var(--line) / 0.08)); transform: scale(0.98); }
+.nav-item[aria-current="page"] {
+  background: var(--nav-active-bg, rgb(var(--line) / 0.1));
+  color: var(--nav-active-fg, rgb(var(--fg)));
+  box-shadow: var(--nav-active-shadow, none);
+  font-weight: 600;
+}
+.nav-item > svg:first-child { width: var(--nav-icon); height: var(--nav-icon); flex-shrink: 0; stroke-width: var(--nav-icon-stroke); color: var(--nav-icon-fg, currentColor); }
+.nav-item[aria-current="page"] > svg:first-child { color: inherit; }
+.nav-group {
+  display: flex; align-items: center; width: 100%; min-height: var(--tap); padding: 0 var(--sp-4) 0 var(--sp-3);
+  font-size: var(--fs-group); line-height: var(--lh-group); font-weight: 600; color: rgb(var(--fg));
+  border-radius: var(--r-pill);
+}
+.nav-group:hover { background: var(--ds-hover, rgb(var(--line) / 0.05)); }
+.nav-badge {
+  display: grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: var(--r-pill);
+  font-size: var(--fs-caption); line-height: var(--lh-caption); font-weight: 600; font-variant-numeric: tabular-nums;
+  background: rgb(var(--line) / 0.08); color: rgb(var(--fg));
+}
+.nav-item[aria-current="page"] .nav-badge { background: rgb(255 255 255 / 0.18); color: inherit; }
+.style-clean.dark .nav-item[aria-current="page"] .nav-badge { background: rgb(0 0 0 / 0.12); }
+.search-pill {
+  display: flex; align-items: center; gap: var(--sp-2); height: var(--tap); padding: 0 var(--sp-2) 0 var(--sp-4);
+  border-radius: var(--r-pill); background: var(--ds-surface, rgb(var(--surface) / 0.6));
+  border: var(--bw) solid var(--ds-border, rgb(var(--line) / 0.1));
+  font-size: var(--fs-body); color: rgb(var(--muted));
+}
+.kbd {
+  display: inline-grid; place-items: center; height: 24px; padding: 0 var(--sp-2); border-radius: var(--r-pill);
+  font-size: var(--fs-caption); font-weight: 600; color: rgb(var(--fg));
+  border: var(--bw) solid var(--ds-border, rgb(var(--line) / 0.12)); background: var(--ds-surface, transparent);
+}
+
+/* Нижняя панель телефона — прилегает к низу, учитывает полоску «домой» */
+.tabbar {
+  background: var(--ds-surface, rgb(var(--surface) / 0.85));
+  border-top: var(--bw) solid var(--ds-border, rgb(var(--line) / var(--line-alpha)));
+  box-shadow: var(--ds-shadow-tabbar, none);
+  padding: 0 calc(env(safe-area-inset-right) + var(--sp-2)) env(safe-area-inset-bottom) calc(env(safe-area-inset-left) + var(--sp-2));
+}
+:root:not(.style-clean) .tabbar { -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); }
+.tabbar-row { height: var(--tabbar-h); }
+.tab {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  min-width: 64px; min-height: var(--tap); border-radius: var(--r-pill);
+  font-size: var(--fs-caption); line-height: var(--lh-caption); font-weight: 500; color: rgb(var(--muted));
+}
+.tab[aria-current="page"] { color: rgb(var(--fg)); font-weight: 600; }
+.tab:active { transform: scale(0.96); }
+/* Число необработанных во «Входящих» — нейтральное, без цветного акцента */
+.tab-count {
+  position: absolute; top: 2px; left: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 5px;
+  display: grid; place-items: center; border-radius: var(--r-pill);
+  font-size: var(--fs-caption); line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums;
+  background: rgb(var(--fg)); color: var(--ds-surface, rgb(var(--surface)));
+  box-shadow: 0 0 0 2px var(--ds-surface, rgb(var(--surface)));
+}
+.fab { width: var(--fab); height: var(--fab); border-radius: var(--r-pill); }
+/* Отступ контента под нижнюю панель */
+.pb-tabbar { padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + var(--sp-8)); }
+@media (min-width: 1024px) { .pb-tabbar { padding-bottom: var(--sp-8); } }
+}

@@ -148,7 +148,7 @@ export default function Analytics({ data }: { data: FinanceData }) {
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-2xl bg-[rgb(var(--line)/0.05)] px-2 py-2.5">
-      <div className="text-[11px] uppercase tracking-wide text-muted">{label}</div>
+      <div className="text-[12px] uppercase tracking-wide text-muted">{label}</div>
       <div className="mt-0.5 truncate text-[15px] font-semibold tabular-nums">{value}</div>
     </div>
   );

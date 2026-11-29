@@ -64,7 +64,7 @@ export function CategoryGrid({ kind, value, onPick, compact }: { kind: 'expense'
           onClick={() => onPick(c.id)}
           aria-pressed={value === c.id}
           className={cx(
-            'focus-ring flex flex-col items-center gap-1 rounded-2xl px-1 py-2 text-[11px] font-medium leading-tight transition active:scale-95',
+            'focus-ring flex flex-col items-center gap-1 rounded-2xl px-1 py-2 text-[12px] font-medium leading-tight transition active:scale-95',
             value === c.id ? 'bg-sky-400/20 ring-1 ring-sky-400/60' : 'bg-[rgb(var(--line)/0.05)] hover:bg-[rgb(var(--line)/0.1)]',
           )}
         >

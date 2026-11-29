@@ -32,7 +32,7 @@ export default function DesignPage() {
             {COLORS.map((c) => (
               <div key={c.hex} className="text-center">
                 <div className="mx-auto h-12 w-12 rounded-2xl shadow-lg" style={{ background: c.hex }} />
-                <p className="mt-1.5 text-[11px] leading-tight text-muted">{c.name}</p>
+                <p className="mt-1.5 text-[12px] leading-tight text-muted">{c.name}</p>
               </div>
             ))}
           </div>

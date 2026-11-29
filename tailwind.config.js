@@ -16,7 +16,7 @@ export default {
       },
       borderRadius: { '4xl': '2rem' },
       fontFamily: {
-        sans: ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Text"', '"Segoe UI"', 'Roboto', 'Inter', 'system-ui', 'sans-serif'],
+        sans: ['var(--font-sans)'],
       },
     },
   },
