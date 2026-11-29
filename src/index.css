@@ -174,6 +174,9 @@ body {
 .style-clean input.field, .style-clean select.field { border-radius: 9999px; padding-left: 1.15rem; padding-right: 1.15rem; }
 .style-clean textarea.field { border-radius: 1.5rem; }
 .style-clean .field:focus { border-color: rgb(var(--fg) / 0.5); box-shadow: 0 0 0 3px rgb(var(--fg) / 0.08); }
+/* Выбранный чип — чёрная «пилюля» (в тёмной теме — светлая) */
+.style-clean .chip-active { background: #141414; color: #fff; --tw-ring-color: transparent; }
+.style-clean.dark .chip-active { background: #f2f2f2; color: #0d0d0d; }
 /* Боковое меню: активный пункт — чёрная «пилюля» */
 .style-clean .nav-pill { background: #141414 !important; box-shadow: 0 6px 14px -8px rgb(0 0 0 / 0.5); }
 .style-clean.dark .nav-pill { background: #f2f2f2 !important; }
@@ -182,17 +185,30 @@ body {
 .style-clean .side-panel { background: var(--panel); }
 
 /* ---------- Карточки событий (оба стиля): светлая заливка цвета события, рамка, цветной текст ---------- */
+/* Доля цвета в тексте подобрана под контраст ≥ 4.5:1 для всех цветов EVENT_COLORS (и на «пилюле»). */
 .ev-card {
   background: color-mix(in srgb, var(--c) 14%, rgb(var(--surface)));
   border: 1px solid color-mix(in srgb, var(--c) 42%, transparent);
-  color: color-mix(in srgb, var(--c) 58%, #000);
+  color: color-mix(in srgb, var(--c) 50%, #000);
 }
 .dark .ev-card {
   background: color-mix(in srgb, var(--c) 16%, rgb(var(--surface)));
   border-color: color-mix(in srgb, var(--c) 45%, transparent);
-  color: color-mix(in srgb, var(--c) 80%, #fff);
+  color: color-mix(in srgb, var(--c) 65%, #fff);
 }
+.ev-card:hover { background: color-mix(in srgb, var(--c) 20%, rgb(var(--surface))); }
 .ev-pill {
+  display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 9999px;
+  font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;
   background: color-mix(in srgb, var(--c) 16%, transparent);
   border: 1px solid color-mix(in srgb, var(--c) 38%, transparent);
 }
+/* Точка цвета события (вид «Год», месяц на iPhone) */
+.ev-dot { width: 5px; height: 5px; border-radius: 9999px; background: var(--c); }
+
+/* ---------- Календарь в стиле макета ---------- */
+/* Переключатель видов — «пилюли» */
+.style-clean .seg-pill { border-radius: 9999px; background: rgb(var(--line) / 0.05); border: 1px solid rgb(var(--line) / 0.08); }
+.style-clean .seg-pill > button { border-radius: 9999px; }
+.style-clean .seg-pill > button > span { border-radius: 9999px; }
+.style-clean .btn-pill { border-radius: 9999px; }

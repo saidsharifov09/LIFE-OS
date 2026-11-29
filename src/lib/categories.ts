@@ -55,6 +55,28 @@ export function findCategory(id: string | null | undefined, kind: 'expense' | 'i
 /** Палитра цветов для событий и меток */
 export const PALETTE = ['#38bdf8', '#2dd4bf', '#34d399', '#a78bfa', '#f472b6', '#fbbf24', '#fb923c', '#94a3b8'];
 
+/** Цвета событий календаря — с названиями (список «Цвет» в окне «Новое событие») */
+export const EVENT_COLORS: { color: string; name: string }[] = [
+  { color: '#3b82f6', name: 'Синий' },
+  { color: '#38bdf8', name: 'Небо' },
+  { color: '#2dd4bf', name: 'Бирюза' },
+  { color: '#10b981', name: 'Изумруд' },
+  { color: '#34d399', name: 'Мята' },
+  { color: '#84cc16', name: 'Лайм' },
+  { color: '#fbbf24', name: 'Янтарь' },
+  { color: '#fb923c', name: 'Апельсин' },
+  { color: '#f43f5e', name: 'Коралл' },
+  { color: '#f472b6', name: 'Роза' },
+  { color: '#a78bfa', name: 'Лаванда' },
+  { color: '#6366f1', name: 'Индиго' },
+  { color: '#94a3b8', name: 'Графит' },
+];
+
+/** Название цвета события (или «Свой цвет», если его нет в списке) */
+export function eventColorName(color: string): string {
+  return EVENT_COLORS.find((c) => c.color.toLowerCase() === color.toLowerCase())?.name ?? 'Свой цвет';
+}
+
 /** Стартовые разделы блокнота (с эмодзи) */
 export const DEFAULT_NOTE_SECTIONS: { name: string; icon: string }[] = [
   { name: 'Для себя', icon: '🙂' }, { name: 'Идеи', icon: '💡' }, { name: 'Куда сходить', icon: '📍' },
