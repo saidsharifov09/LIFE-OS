@@ -1,20 +1,39 @@
-// Сетка времени для видов «День» и «Неделя». Перенос событий перетаскиванием (шаг 15 минут).
-import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
-import type { DateStr, Task } from '@/db/types';
-import { moveEvent, type Occurrence } from '@/actions';
+// Сетка по часам для видов «День», «3 дня» и «Неделя» (Этап 12, по макету).
+// Колонки дней — лента с горизонтальной прокруткой и «щелчком» по дню (по неделе — в виде «Неделя»);
+// колонка часов и шапка дней закреплены. Лента подгружает дни по краям, поэтому листать можно бесконечно.
+// Перенос события: мышью — сразу, пальцем — долгим нажатием (~0,4 с), чтобы не мешать свайпу дней.
+// Все размеры — токены (--cal-hour, --cal-time-w, --cal-head-h, --cal-inset) из src/styles/tokens.css.
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { MapPin } from 'lucide-react';
-import { fmtRelative, minToTime, nowTime, timeToMin, today, WEEKDAYS_SHORT, weekday, fromDateStr } from '@/lib/dates';
+import { db } from '@/db/db';
+import type { DateStr } from '@/db/types';
+import { alive, eventsInRange, moveEvent, sortTasks, type Occurrence } from '@/actions';
+import { addDays, diffDays, fmtDayLong, fmtRelative, fromDateStr, minToTime, nowTime, timeToMin, today, WEEKDAYS_SHORT, weekday } from '@/lib/dates';
 import { cx } from '@/lib/format';
 import { useToast } from '@/ui/overlay';
 import { Avatars, endTime, evVars, TimePills, type PeopleMap } from './EventCard';
 
-const HOUR = 64; // высота часа в пикселях
-const SNAP = 15;
+const SNAP_MIN = 15;     // шаг переноса, минут
+const HOLD_MS = 400;     // долгое нажатие пальцем перед переносом
+const MOVE_TOL = 8;      // px — сдвиг, после которого это уже прокрутка, а не нажатие
+
+/** Читает размер-токен в px (например, --cal-hour) — значения зависят от ширины экрана */
+function useTokenPx(name: string, fallback: number) {
+  const read = useCallback(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || fallback, [name, fallback]);
+  const [v, setV] = useState(read);
+  useEffect(() => {
+    const on = () => setV(read());
+    window.addEventListener('resize', on);
+    return () => window.removeEventListener('resize', on);
+  }, [read]);
+  return v;
+}
 
 interface Placed { occ: Occurrence; top: number; height: number; col: number; cols: number }
 
 /** Раскладка пересекающихся событий по колонкам */
-function layout(list: Occurrence[]): Placed[] {
+function layout(list: Occurrence[], hour: number): Placed[] {
   const items = list
     .filter((o) => o.event.start)
     .map((o) => {
@@ -33,7 +52,7 @@ function layout(list: Occurrence[]): Placed[] {
       return { it, c };
     });
     for (const { it, c } of assigned) {
-      out.push({ occ: it.occ, top: (it.s / 60) * HOUR, height: Math.max(((it.e - it.s) / 60) * HOUR, 22), col: c, cols: colsEnd.length });
+      out.push({ occ: it.occ, top: (it.s / 60) * hour, height: Math.max(((it.e - it.s) / 60) * hour, 28), col: c, cols: colsEnd.length });
     }
     cluster = [];
   };
@@ -46,185 +65,306 @@ function layout(list: Occurrence[]): Placed[] {
   return out;
 }
 
-interface DragState { key: string; startX: number; startY: number; dx: number; dy: number; moved: boolean }
+interface DragState { key: string; occ: Occurrence; x: number; y: number; dx: number; dy: number; active: boolean; touch: boolean }
 
-export function TimeGrid({ days, occurrences, tasks, people, onOpen, onCreate, bare }: {
-  days: DateStr[];
-  occurrences: Occurrence[];
-  tasks: Task[];
+export function TimeGrid({ start, visible, step, people, onStartChange, onOpen, onCreate }: {
+  /** Первый видимый день (для недели — понедельник) */
+  start: DateStr;
+  /** Сколько дней видно: 1, 3 или 7 */
+  visible: number;
+  /** Шаг «щелчка» при листании: 1 — по дню, 7 — по неделе */
+  step: number;
   people: PeopleMap;
-  /** Без своей карточки — сетка вставлена в карточку календаря */
-  bare?: boolean;
+  /** Пользователь пролистал ленту — новый первый видимый день */
+  onStartChange: (d: DateStr) => void;
   onOpen: (o: Occurrence) => void;
   onCreate: (date: DateStr, time: string) => void;
 }) {
   const toast = useToast();
+  const HOUR = useTokenPx('--cal-hour', 88);
+  const TIME_W = useTokenPx('--cal-time-w', 52);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const colsRef = useRef<HTMLDivElement>(null);
+  const [colW, setColW] = useState(0);
+  const pad = Math.max(7, visible * 2);           // запас дней с каждой стороны (кратен шагу)
+  const padDays = Math.ceil(pad / step) * step;
+  const [base, setBase] = useState(() => addDays(start, -padDays));
+  const len = padDays * 2 + visible;
+  const days = useMemo(() => Array.from({ length: len }, (_, i) => addDays(base, i)), [base, len]);
+  const reported = useRef(start);
+  const pendingLeft = useRef<number | null>(null);
   const [drag, setDrag] = useState<DragState | null>(null);
+  const dragRef = useRef<DragState | null>(null);
+  dragRef.current = drag;
+  const holdTimer = useRef<number>();
   const [now, setNow] = useState(nowTime());
   const t0 = today();
 
+  // Данные — на всё окно ленты
+  const occ = useLiveQuery(() => eventsInRange(days[0], days[len - 1]), [days[0], len]) ?? [];
+  const tasks = useLiveQuery(async () => (await db.tasks.toArray())
+    .filter((t) => alive(t) && t.date && t.date >= days[0] && t.date <= days[len - 1]).sort(sortTasks), [days[0], len]) ?? [];
+
+  // Ширина колонки = (ширина ленты − колонка часов) / число видимых дней
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const measure = () => setColW(Math.max(1, (el.clientWidth - TIME_W) / visible));
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [visible, TIME_W]);
+
+  // Сменился вид (1/3/7 дней) — пересобрать окно вокруг start
+  const shape = useRef(`${visible}/${step}`);
   useEffect(() => {
-    const h = Math.max(0, new Date().getHours() - 1);
-    scrollRef.current?.scrollTo({ top: Math.min(h, 7) * HOUR });
+    if (shape.current === `${visible}/${step}`) return;
+    shape.current = `${visible}/${step}`;
+    pendingLeft.current = padDays;
+    reported.current = start;
+    setBase(addDays(start, -padDays));
+  }, [visible, step]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Прокрутка к нужному дню: после пересборки окна, изменения ширины или команды извне («Сегодня», стрелки)
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el || !colW) return;
+    if (pendingLeft.current !== null) {
+      el.scrollLeft = pendingLeft.current * colW;
+      pendingLeft.current = null;
+      return;
+    }
+    if (start === reported.current) { el.scrollLeft = diffDays(base, start) * colW; return; }
+    reported.current = start;
+    const idx = diffDays(base, start);
+    if (idx >= visible && idx <= len - 2 * visible) {
+      const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      el.scrollTo({ left: idx * colW, behavior: reduce || Math.abs(el.scrollLeft / colW - idx) > visible * 2 ? 'auto' : 'smooth' });
+    } else {
+      pendingLeft.current = padDays;
+      setBase(addDays(start, -padDays));
+    }
+  }, [start, colW, base]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Начальная вертикальная прокрутка: за час до текущего времени (или к 8:00)
+  useEffect(() => {
+    const h = start <= t0 && t0 <= addDays(start, visible - 1) ? Math.max(0, new Date().getHours() - 1) : 8;
+    scrollRef.current?.scrollTo({ top: Math.min(h, 16) * HOUR });
     const id = setInterval(() => setNow(nowTime()), 60000);
     return () => clearInterval(id);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Остановилась прокрутка — сообщить первый видимый день; у края окна — дозагрузить дни
+  const scrollEndTimer = useRef<number>();
+  const onScroll = () => {
+    window.clearTimeout(scrollEndTimer.current);
+    scrollEndTimer.current = window.setTimeout(() => {
+      const el = scrollRef.current;
+      if (!el || !colW || dragRef.current?.active) return;
+      const idx = Math.round(el.scrollLeft / colW);
+      const d = addDays(base, idx);
+      if (d !== reported.current) { reported.current = d; onStartChange(d); }
+      if (idx < visible || idx > len - 2 * visible) {
+        pendingLeft.current = padDays;
+        setBase(addDays(d, -padDays));
+      }
+    }, 140);
+  };
+
+  // Палец: пока идёт перенос события — страница и лента не прокручиваются
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const block = (e: TouchEvent) => { if (dragRef.current?.active) e.preventDefault(); };
+    el.addEventListener('touchmove', block, { passive: false });
+    return () => el.removeEventListener('touchmove', block);
   }, []);
 
-  const colWidth = () => (colsRef.current ? colsRef.current.clientWidth / days.length : 1);
-
-  const onDown = (e: RPointerEvent, key: string) => {
+  const onDown = (e: RPointerEvent, o: Occurrence, key: string) => {
     if (e.button !== 0) return;
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    setDrag({ key, startX: e.clientX, startY: e.clientY, dx: 0, dy: 0, moved: false });
+    const touch = e.pointerType !== 'mouse';
+    const st: DragState = { key, occ: o, x: e.clientX, y: e.clientY, dx: 0, dy: 0, active: !touch, touch };
+    if (!touch) (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    setDrag(st);
+    if (touch) {
+      const target = e.currentTarget as HTMLElement, pid = e.pointerId;
+      holdTimer.current = window.setTimeout(() => {
+        if (!dragRef.current || dragRef.current.key !== key) return;
+        try { target.setPointerCapture(pid); } catch { /* палец уже отпущен */ }
+        navigator.vibrate?.(12);
+        setDrag({ ...dragRef.current, active: true });
+      }, HOLD_MS);
+    }
   };
   const onMove = (e: RPointerEvent) => {
-    if (!drag) return;
-    const dx = e.clientX - drag.startX, dy = e.clientY - drag.startY;
-    setDrag({ ...drag, dx, dy, moved: drag.moved || Math.abs(dx) > 6 || Math.abs(dy) > 6 });
+    const d = dragRef.current;
+    if (!d) return;
+    const dx = e.clientX - d.x, dy = e.clientY - d.y;
+    if (!d.active) {
+      // Палец сдвинулся до долгого нажатия — это прокрутка, перенос отменяется
+      if (Math.abs(dx) > MOVE_TOL || Math.abs(dy) > MOVE_TOL) { window.clearTimeout(holdTimer.current); setDrag(null); }
+      return;
+    }
+    setDrag({ ...d, dx, dy });
   };
-  const onUp = async (o: Occurrence) => {
-    const d = drag;
+  const onUp = async () => {
+    window.clearTimeout(holdTimer.current);
+    const d = dragRef.current;
     setDrag(null);
     if (!d) return;
-    if (!d.moved) { onOpen(o); return; }
-    const dayShift = days.length > 1 ? Math.round(d.dx / colWidth()) : 0;
-    const minShift = Math.round(((d.dy / HOUR) * 60) / SNAP) * SNAP;
+    const moved = Math.abs(d.dx) > 6 || Math.abs(d.dy) > 6;
+    if (!moved) { onOpen(d.occ); return; }
+    if (!d.active) return;
+    const o = d.occ;
+    const dayShift = Math.round(d.dx / colW);
+    const minShift = Math.round(((d.dy / HOUR) * 60) / SNAP_MIN) * SNAP_MIN;
     if (!dayShift && !minShift) return;
-    const idx = Math.min(days.length - 1, Math.max(0, days.indexOf(o.date) + dayShift));
-    const newStart = minToTime(Math.min(24 * 60 - SNAP, Math.max(0, timeToMin(o.event.start!) + minShift)));
-    await moveEvent(o.event.id, o.date, days[idx], newStart);
-    toast.show(`Перенесено: ${fmtRelative(days[idx]).toLowerCase()}, ${newStart}${o.event.recurrence ? ' (вся серия)' : ''}`, { undo: true });
+    const to = addDays(o.date, dayShift);
+    const newStart = minToTime(Math.min(24 * 60 - SNAP_MIN, Math.max(0, timeToMin(o.event.start!) + minShift)));
+    await moveEvent(o.event.id, o.date, to, newStart);
+    toast.show(`Перенесено: ${fmtRelative(to).toLowerCase()}, ${newStart}${o.event.recurrence ? ' (вся серия)' : ''}`, { undo: true });
   };
+  const onCancel = () => { window.clearTimeout(holdTimer.current); setDrag(null); };
 
-  const allDay = occurrences.filter((o) => !o.event.start);
+  const allDay = occ.filter((o) => !o.event.start);
+  const untimed = tasks.filter((t) => !t.time);
+  const hasTop = allDay.length > 0 || untimed.length > 0;
+  const narrow = colW < 96;
+  const gridW = TIME_W + days.length * colW;
 
   return (
-    <div className={cx('overflow-hidden', !bare && 'glass rounded-3xl')}>
-      {/* Заголовки дней (для недели): «Пн 12», сегодня — жирным и цветом */}
-      {days.length > 1 && (
-        <div className="hairline flex border-b pl-12">
-          {days.map((d) => (
-            <div key={d} className={cx('hairline flex flex-1 items-baseline justify-center gap-1.5 border-l py-3 text-[13px]', d === t0 ? 'font-bold text-blue-700 dark:text-blue-400' : 'text-muted')}>
-              <span>{WEEKDAYS_SHORT[weekday(d)]}</span>
-              <span className={cx('tabular-nums', d === t0 ? '' : 'font-semibold text-fg')}>{fromDateStr(d).getDate()}</span>
+    <div
+      ref={scrollRef}
+      onScroll={onScroll}
+      className="cal-scroll relative overflow-auto overscroll-x-contain"
+      style={{ scrollPaddingLeft: TIME_W }}
+      aria-label={`Сетка по часам: ${fmtDayLong(start)}${visible > 1 ? ` и ещё ${visible - 1} дн.` : ''}`}
+    >
+      <div style={{ width: gridW || '100%' }}>
+        {/* Шапка дней — закреплена сверху */}
+        <div className="cal-head sticky top-0 z-30 flex">
+          <div className="cal-corner sticky left-0 z-10 shrink-0" style={{ width: TIME_W }} />
+          {days.map((d, i) => (
+            <div key={d} className={cx('cal-day-head shrink-0', i % step === 0 && 'cal-snap')} style={{ width: colW }}>
+              <div className={cx('cal-day-label', d === t0 && 'is-today', colW < 72 && 'is-stacked')} aria-label={fmtDayLong(d)}>
+                <span className="cal-wd">{WEEKDAYS_SHORT[weekday(d)]}</span>
+                <span className="cal-dn">{fromDateStr(d).getDate()}</span>
+              </div>
+              {hasTop && (
+                <div className="cal-allday">
+                  {allDay.filter((o) => o.date === d).map((o) => (
+                    <button key={o.event.id + d} type="button" onClick={() => onOpen(o)} className="ev-card focus-ring cal-chip" style={evVars(o.event.color)}>{o.event.title}</button>
+                  ))}
+                  {(() => {
+                    const list = untimed.filter((t) => t.date === d);
+                    if (!list.length) return null;
+                    // Узкая колонка: обрезанные названия нечитаемы — одна плашка с числом задач (полный список — в «Задачах»)
+                    if (colW < 140) return <div className="cal-task-chip text-center" aria-label={`Задачи без времени: ${list.map((t) => t.title).join(', ')}`}>☐ {list.length}</div>;
+                    return (
+                      <>
+                        {list.slice(0, 2).map((t) => <div key={t.id} className={cx('cal-task-chip', t.done && 'is-done')}>☐ {t.title}</div>)}
+                        {list.length > 2 && <div className="cal-more">+{list.length - 2}</div>}
+                      </>
+                    );
+                  })()}
+                </div>
+              )}
             </div>
           ))}
         </div>
-      )}
-      {/* События на весь день и задачи без времени */}
-      {(allDay.length > 0 || tasks.some((t) => !t.time)) && (
-        <div className="hairline flex border-b pl-12">
-          {days.map((d) => (
-            <div key={d} className="min-w-0 flex-1 space-y-1 p-1">
-              {allDay.filter((o) => o.date === d).map((o) => (
-                <button key={o.event.id + d} onClick={() => onOpen(o)} className="ev-card focus-ring block w-full truncate rounded-full px-3 py-1 text-left text-[12px] font-semibold" style={evVars(o.event.color)}>{o.event.title}</button>
-              ))}
-              {tasks.filter((t) => t.date === d && !t.time).slice(0, days.length > 1 ? 2 : 10).map((t) => (
-                <div key={t.id} className={cx('truncate rounded-lg border border-dashed border-teal-400/50 px-2 py-0.5 text-[12px]', t.done && 'text-muted line-through')}>☐ {t.title}</div>
-              ))}
-            </div>
-          ))}
-        </div>
-      )}
-      <div ref={scrollRef} className="relative max-h-[max(22rem,calc(100dvh-20rem))] overflow-y-auto lg:max-h-[calc(100dvh-14rem)]">
+
         <div className="relative flex" style={{ height: 24 * HOUR }}>
-          {/* Шкала часов */}
-          <div className="w-12 shrink-0">
+          {/* Колонка часов — закреплена слева */}
+          <div className="cal-times sticky left-0 z-20 shrink-0" style={{ width: TIME_W }} aria-hidden="true">
             {Array.from({ length: 24 }).map((_, h) => (
-              <div key={h} className="relative text-right text-[11px] font-semibold tabular-nums text-muted" style={{ height: HOUR }}>
-                {h > 0 && <span className="absolute -top-2 right-2">{String(h).padStart(2, '0')}:00</span>}
+              <div key={h} className="relative" style={{ height: HOUR }}>
+                {h > 0 && <span className="cal-time">{String(h).padStart(2, '0')}:00</span>}
               </div>
             ))}
           </div>
-          <div ref={colsRef} className="relative flex flex-1">
-            {/* Линии часов */}
-            <div className="pointer-events-none absolute inset-0">
-              {Array.from({ length: 24 }).map((_, h) => (
-                <div key={h} className="hairline border-t" style={{ height: HOUR }} />
-              ))}
-            </div>
-            {days.map((d) => {
-              const placed = layout(occurrences.filter((o) => o.date === d));
-              const timedTasks = tasks.filter((t) => t.date === d && t.time);
-              return (
-                <div
-                  key={d}
-                  className="hairline relative flex-1 border-l first:border-l-0"
-                  onClick={(e) => {
-                    if (e.target !== e.currentTarget) return;
-                    const y = e.nativeEvent.offsetY;
-                    onCreate(d, minToTime(Math.floor(((y / HOUR) * 60) / 30) * 30));
-                  }}
-                >
-                  {d === t0 && (
-                    <div className="pointer-events-none absolute inset-x-0 z-20 flex items-center" style={{ top: (timeToMin(now) / 60) * HOUR }}>
-                      <span className="-ml-1 h-2.5 w-2.5 rounded-full bg-rose-400" />
-                      <span className="h-0.5 flex-1 bg-rose-400/80" />
+
+          {days.map((d, i) => {
+            const placed = layout(occ.filter((o) => o.date === d), HOUR);
+            const timedTasks = tasks.filter((t) => t.date === d && t.time);
+            return (
+              <div
+                key={d}
+                className={cx('cal-col relative shrink-0', i % step === 0 && 'cal-snap')}
+                style={{ width: colW, backgroundSize: `100% ${HOUR / 2}px` }}
+                onClick={(e) => {
+                  if (e.target !== e.currentTarget) return;
+                  onCreate(d, minToTime(Math.floor(((e.nativeEvent.offsetY / HOUR) * 60) / 30) * 30));
+                }}
+              >
+                {d === t0 && (
+                  <div className="cal-now pointer-events-none absolute inset-x-0 z-20" style={{ top: (timeToMin(now) / 60) * HOUR }} aria-hidden="true" />
+                )}
+                {timedTasks.map((t) => (
+                  <div key={t.id} className={cx('cal-task-chip pointer-events-none absolute z-0', t.done && 'is-done')}
+                    style={{ top: (timeToMin(t.time!) / 60) * HOUR + 2, left: narrow ? 'var(--cal-inset)' : '45%', right: 'var(--cal-inset)' }}>
+                    ☐ {t.title}
+                  </div>
+                ))}
+                {placed.map((p) => {
+                  const key = p.occ.event.id + p.occ.date;
+                  const isDrag = drag?.key === key && drag.active;
+                  const ev = p.occ.event;
+                  const h = p.height - 4;
+                  const w = colW / p.cols;
+                  const tiny = w < 96;           // узкая колонка (неделя на телефоне, пересечения)
+                  const short = h < 56;          // короткое событие — одной строкой
+                  return (
+                    <div
+                      key={key}
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`${ev.title}, ${fmtRelative(p.occ.date)}, ${ev.start}–${endTime(ev)}${ev.place ? ', ' + ev.place : ''}`}
+                      onKeyDown={(e) => e.key === 'Enter' && onOpen(p.occ)}
+                      onPointerDown={(e) => onDown(e, p.occ, key)}
+                      onPointerMove={onMove}
+                      onPointerUp={onUp}
+                      onPointerCancel={onCancel}
+                      onContextMenu={(e) => e.preventDefault()}
+                      className={cx(
+                        'ev-card cal-event focus-ring absolute z-10 flex select-none overflow-hidden border text-left',
+                        short && !tiny ? 'is-short items-center' : 'flex-col',
+                        tiny && 'is-tiny',
+                        isDrag && 'is-dragging',
+                      )}
+                      style={{
+                        ...evVars(ev.color),
+                        top: p.top + 2, height: h,
+                        left: `calc(${(p.col / p.cols) * 100}% + var(--cal-inset))`, width: `calc(${100 / p.cols}% - 2 * var(--cal-inset))`,
+                        transform: isDrag ? `translate(${drag!.dx}px, ${drag!.dy}px)` : undefined,
+                      }}
+                    >
+                      {tiny ? (
+                        // Внутри карточки меньше ~40 px — текст 12 px не помещается: цветной блок, название — в aria-label и по нажатию
+                        w - 18 < 40 ? <span className="sr-only">{ev.title}</span> : <span className="cal-ev-title cal-ev-wrap">{ev.title}</span>
+                      ) : short ? (
+                        <>
+                          <span className="ev-pill shrink-0">{ev.start}</span>
+                          <span className="cal-ev-title min-w-0 flex-1 truncate">{ev.title}</span>
+                        </>
+                      ) : (
+                        <>
+                          {/* Сначала перенос на 2 строки, потом многоточие; в узкой и невысокой карточке время уходит в подпись (aria-label) */}
+                          <span className={cx('cal-ev-title shrink-0', h < 60 ? 'line-clamp-1' : h < 132 ? 'line-clamp-2' : 'line-clamp-3')}>{ev.title}</span>
+                          {ev.place && h >= 120 && (
+                            <span className="cal-ev-sub"><MapPin size={12} className="shrink-0" /><span className="truncate">{ev.place}</span></span>
+                          )}
+                          {!(w < 150 && h < 84) && <span className="mt-auto flex flex-col gap-1.5 pt-1">
+                            {h >= 132 && <Avatars ids={ev.personIds} people={people} size={24} />}
+                            {w >= 150 ? <TimePills ev={ev} /> : <span className="flex"><span className="ev-pill">{ev.start}</span></span>}
+                          </span>}
+                        </>
+                      )}
                     </div>
-                  )}
-                  {timedTasks.map((t) => (
-                    <div key={t.id} className={cx('pointer-events-none absolute right-1 z-0 truncate rounded-md border border-dashed border-teal-400/60 bg-teal-400/10 px-1.5 text-[11px]', t.done && 'line-through opacity-60')}
-                      style={{ top: (timeToMin(t.time!) / 60) * HOUR + 1, left: '40%', height: 20 }}>
-                      ☐ {t.title}
-                    </div>
-                  ))}
-                  {placed.map((p) => {
-                    const key = p.occ.event.id + p.occ.date;
-                    const isDrag = drag?.key === key && drag.moved;
-                    const ev = p.occ.event;
-                    const h = p.height - 4;
-                    const short = h < 56;
-                    const mid = !short && h < 76;
-                    const narrow = p.cols > 2 || (days.length > 1 && p.cols > 1);
-                    return (
-                      <div
-                        key={key}
-                        role="button"
-                        tabIndex={0}
-                        aria-label={`${ev.title}, ${ev.start}–${endTime(ev)}${ev.place ? ', ' + ev.place : ''}`}
-                        onKeyDown={(e) => e.key === 'Enter' && onOpen(p.occ)}
-                        onPointerDown={(e) => onDown(e, key)}
-                        onPointerMove={onMove}
-                        onPointerUp={() => onUp(p.occ)}
-                        onPointerCancel={() => setDrag(null)}
-                        className={cx(
-                          'ev-card focus-ring absolute z-10 flex cursor-grab touch-none select-none overflow-hidden text-left',
-                          short ? 'items-center gap-1.5 rounded-full px-1.5' : cx('flex-col rounded-2xl px-2.5', mid ? 'py-1.5' : 'py-2'),
-                          isDrag && 'z-30 cursor-grabbing opacity-90 shadow-xl',
-                        )}
-                        style={{
-                          ...evVars(ev.color),
-                          top: p.top + 2, height: h,
-                          left: `calc(${(p.col / p.cols) * 100}% + 4px)`, width: `calc(${100 / p.cols}% - 8px)`,
-                          transform: isDrag ? `translate(${drag!.dx}px, ${drag!.dy}px)` : undefined,
-                        }}
-                      >
-                        {short ? (
-                          <>
-                            {!narrow && <span className="ev-pill">{ev.start}</span>}
-                            <span className="min-w-0 flex-1 truncate px-1 text-[13px] font-semibold">{ev.title}</span>
-                          </>
-                        ) : (
-                          <>
-                            <span className={cx('text-[13px] font-semibold leading-snug', mid ? 'line-clamp-1' : 'line-clamp-2')}>{ev.title}</span>
-                            {ev.place && h >= 96 && (
-                              <span className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px]"><MapPin size={11} className="shrink-0" /><span className="truncate">{ev.place}</span></span>
-                            )}
-                            <span className={cx('mt-auto flex flex-col gap-1.5', !mid && 'pt-1')}>
-                              {h >= 110 && <Avatars ids={ev.personIds} people={people} size={22} />}
-                              {narrow ? <span className="text-[11px] font-semibold tabular-nums">{ev.start}</span> : <TimePills ev={ev} />}
-                            </span>
-                          </>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              );
-            })}
-          </div>
+                  );
+                })}
+              </div>
+            );
+          })}
         </div>
       </div>
     </div>

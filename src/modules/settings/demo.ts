@@ -77,13 +77,14 @@ export async function seedDemo() {
     const brother = await addPerson({ name: 'Брат', relation: 'Семья', color: '#38bdf8', demo });
 
     // События — с местом и участниками, как в макете календаря
-    await addEvent({ title: 'Созвон с командой', date: t, start: '10:00', duration: 45, color: '#6366f1', demo });
-    await addEvent({ title: 'Обед с Али', date: t, start: '13:30', duration: 60, color: '#fbbf24', place: 'Кафе «Чайхана»', personIds: [ali.id], demo });
-    await addEvent({ title: 'Спортзал', date: startOfWeek(t), start: '08:00', duration: 90, color: '#10b981', recurrence: { freq: 'weekly', interval: 1, days: [1, 3] }, demo });
-    await addEvent({ title: 'День рождения Зарины', date: addDays(t, 4), start: null, duration: 0, color: '#f472b6', demo });
-    await addEvent({ title: 'Семейный ужин', date: addDays(t, 1), start: '18:30', duration: 120, color: '#fb923c', place: 'Дома у мамы', personIds: [mom.id, brother.id, zarina.id], demo });
-    await addEvent({ title: 'Выставка', date: addDays(t, 2), start: '14:00', duration: 150, color: '#2dd4bf', place: 'Музей современного искусства', personIds: [zarina.id], demo });
-    await addEvent({ title: 'Футбол', date: addDays(t, 3), start: '19:00', duration: 30, color: '#3b82f6', personIds: [ali.id, brother.id], demo });
+    await addEvent({ title: 'Созвон с командой', date: t, start: '10:00', duration: 45, color: '#8b5cf6', demo });
+    await addEvent({ title: 'Обед с Али', date: t, start: '13:30', duration: 60, color: '#f97316', place: 'Кафе «Чайхана»', personIds: [ali.id], demo });
+    await addEvent({ title: 'Спортзал', date: startOfWeek(t), start: '08:00', duration: 90, color: '#22c55e', recurrence: { freq: 'weekly', interval: 1, days: [1, 3] }, demo });
+    await addEvent({ title: 'День рождения Зарины', date: addDays(t, 4), start: null, duration: 0, color: '#ec4899', demo });
+    await addEvent({ title: 'Семейный ужин', date: addDays(t, 1), start: '18:30', duration: 120, color: '#ef4444', place: 'Дома у мамы', personIds: [mom.id, brother.id, zarina.id], demo });
+    await addEvent({ title: 'Выставка', date: addDays(t, 2), start: '14:00', duration: 150, color: '#14b8a6', place: 'Музей современного искусства', personIds: [zarina.id], demo });
+    await addEvent({ title: 'Прогулка в парке', date: t, start: '16:00', duration: 90, color: '#3b82f6', place: 'Парк Горького', personIds: [zarina.id, mom.id], demo });
+    await addEvent({ title: 'Футбол', date: addDays(t, 3), start: '19:00', duration: 30, color: '#0ea5e9', personIds: [ali.id, brother.id], demo });
     await addLogEntry({ text: 'Утренняя прогулка в парке', kind: 'place', date: t, time: '08:10', demo });
     await addLogEntry({ text: 'Позвонил маме, обсудили выходные', kind: 'people', date: addDays(t, -1), time: '19:30', personIds: [mom.id], demo });
     await addLogEntry({ text: 'Узнал, что 20 минут ходьбы помогают сосредоточиться', kind: 'learned', date: addDays(t, -1), time: '12:00', demo });

@@ -1,10 +1,11 @@
-// Собственный календарь: день, неделя, месяц, год. События с длительностью, повторами, цветами,
-// местом и участниками; связь с задачами. Оформление — по макету: карточка с шапкой
-// («Январь 2078», День/Неделя/Месяц/Год, «Сегодня», чёрная «Добавить событие») и цветные карточки событий.
+// Собственный календарь: день, 3 дня, неделя, месяц, год. События с длительностью, повторами, цветами,
+// местом и участниками; связь с задачами. Оформление — по макету (Этап 12, блок 2): карточка с шапкой
+// («Ноябрь 2026», переключатель видов, «Сегодня», чёрная «Добавить событие») и сетка по часам с пастельными карточками.
+// Телефон: по умолчанию «3 дня», переключатель «День / 3 дня / Неделя», «Месяц» и «Год» — в меню заголовка.
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { AnimatePresence } from 'framer-motion';
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { db } from '@/db/db';
 import type { DateStr, Task } from '@/db/types';
 import { alive, eventsInRange, moveEvent, moveTask, sortTasks, type Occurrence } from '@/actions';
@@ -23,41 +24,58 @@ import { EventRow, evVars, usePeopleMap, type PeopleMap } from './EventCard';
 import { useTouchDrag } from '@/ui/touchDrag';
 import { useToast } from '@/ui/overlay';
 
-type View = 'day' | 'week' | 'month' | 'year';
-const VIEWS: View[] = ['day', 'week', 'month', 'year'];
+type View = 'day' | '3day' | 'week' | 'month' | 'year';
+const VIEWS: View[] = ['day', '3day', 'week', 'month', 'year'];
+const GRID: Partial<Record<View, { visible: number; step: number; move: number }>> = {
+  day: { visible: 1, step: 1, move: 1 },
+  '3day': { visible: 3, step: 1, move: 3 },
+  week: { visible: 7, step: 7, move: 7 },
+};
+const LABEL: Record<View, string> = { day: 'День', '3day': '3 дня', week: 'Неделя', month: 'Месяц', year: 'Год' };
 
-function useIsWide() {
-  const [wide, setWide] = useState(() => matchMedia('(min-width: 640px)').matches);
+function useIsPhone() {
+  const q = '(max-width: 639px)';
+  const [phone, setPhone] = useState(() => matchMedia(q).matches);
   useEffect(() => {
-    const mq = matchMedia('(min-width: 640px)');
-    const fn = () => setWide(mq.matches);
+    const mq = matchMedia(q);
+    const fn = () => setPhone(mq.matches);
     mq.addEventListener('change', fn);
     return () => mq.removeEventListener('change', fn);
   }, []);
-  return wide;
+  return phone;
+}
+
+/** Вид запоминается отдельно для телефона и для широкого экрана; на телефоне по умолчанию «3 дня» */
+function readView(phone: boolean): View {
+  try {
+    const v = localStorage.getItem(phone ? 'lifeos.calView.phone' : 'lifeos.calView') as View;
+    if (VIEWS.includes(v)) return v;
+  } catch { /* ignore */ }
+  return phone ? '3day' : 'week';
 }
 
 export default function CalendarPage() {
-  const [view, setView] = useState<View>(() => {
-    const v = localStorage.getItem('lifeos.calView') as View;
-    return VIEWS.includes(v) ? v : 'month';
-  });
+  const phone = useIsPhone();
+  const [view, setView] = useState<View>(() => readView(matchMedia('(max-width: 639px)').matches));
   const [cursor, setCursor] = useState<DateStr>(today());
   const [openOcc, setOpenOcc] = useState<Occurrence | null>(null);
   const [creating, setCreating] = useState<{ date: DateStr; start?: string } | null>(null);
   const [task, setTask] = useState<Task | null>(null);
-  const wide = useIsWide();
+  const [menu, setMenu] = useState(false);
   const people = usePeopleMap();
+  useEffect(() => { setView(readView(phone)); }, [phone]);
 
+  const grid = GRID[view];
+  const gridStart = view === 'week' ? startOfWeek(cursor) : cursor;
   const range = useMemo((): [DateStr, DateStr] => {
-    if (view === 'day') return [cursor, cursor];
-    if (view === 'week') return [startOfWeek(cursor), addDays(startOfWeek(cursor), 6)];
+    if (grid) return [gridStart, addDays(gridStart, grid.visible - 1)];
     if (view === 'year') return [`${cursor.slice(0, 4)}-01-01`, `${cursor.slice(0, 4)}-12-31`];
     return [startOfWeek(startOfMonth(cursor)), addDays(startOfWeek(endOfMonth(cursor)), 6)];
-  }, [view, cursor]);
+  }, [view, cursor]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const occ = useLiveQuery(() => eventsInRange(range[0], range[1]), [range[0], range[1]]) ?? [];
-  const tasks = useLiveQuery(async () => (await db.tasks.toArray()).filter((t) => alive(t) && t.date && t.date >= range[0] && t.date <= range[1]).sort(sortTasks), [range[0], range[1]]) ?? [];
+  // Для месяца и года — свои данные (сетка по часам загружает их сама)
+  const occ = useLiveQuery(() => (grid ? Promise.resolve([] as Occurrence[]) : eventsInRange(range[0], range[1])), [range[0], range[1], !!grid]) ?? [];
+  const tasks = useLiveQuery(async () => (grid ? [] : (await db.tasks.toArray()).filter((t) => alive(t) && t.date && t.date >= range[0] && t.date <= range[1]).sort(sortTasks)), [range[0], range[1], !!grid]) ?? [];
 
   // Переход из поиска: ?date=YYYY-MM-DD&open=<событие> — показать день и открыть событие
   useOpenParam('date', (d, params) => {
@@ -68,38 +86,87 @@ export default function CalendarPage() {
     if (id) eventsInRange(d, d).then((list) => { const o = list.find((x) => x.event.id === id); if (o) setOpenOcc(o); });
   }, ['open']);
 
-  const setViewSaved = (v: View) => { setView(v); try { localStorage.setItem('lifeos.calView', v); } catch { /* ignore */ } };
+  const setViewSaved = (v: View) => {
+    setView(v); setMenu(false);
+    try { localStorage.setItem(phone ? 'lifeos.calView.phone' : 'lifeos.calView', v); } catch { /* ignore */ }
+  };
   const step = (dir: number) => setCursor((c) => (
-    view === 'day' ? addDays(c, dir) : view === 'week' ? addDays(c, 7 * dir) : addMonths(c, view === 'year' ? 12 * dir : dir)
+    grid ? addDays(view === 'week' ? startOfWeek(c) : c, grid.move * dir) : addMonths(c, view === 'year' ? 12 * dir : dir)
   ));
 
-  const c = fromDateStr(view === 'week' ? range[0] : cursor);
+  const c = fromDateStr(grid ? range[0] : cursor);
   const title = view === 'year' ? String(c.getFullYear()) : `${MONTHS_NOM[c.getMonth()]} ${c.getFullYear()}`;
-  const subtitle = view === 'day' ? `${fmtRelative(cursor)}${fmtRelative(cursor) !== fmtDayLong(cursor) ? ' · ' + fmtDayLong(cursor) : ''}` : view === 'week' ? weekTitle(range[0], range[1]) : null;
-  
-  const weekDays = Array.from({ length: 7 }, (_, i) => addDays(range[0], i));
+  const near = ['Сегодня', 'Завтра', 'Вчера'].includes(fmtRelative(cursor));
+  const subtitle = view === 'day' ? (near ? `${fmtRelative(cursor)} · ${fmtDayLong(cursor)}` : fmtDayLong(cursor))
+    : grid ? weekTitle(range[0], range[1]) : null;
   const openDay = (d: DateStr) => { setCursor(d); setViewSaved('day'); };
+  const phoneViews: View[] = ['day', '3day', 'week'];
 
-  const header = (
-    <header className={cx('hairline flex flex-col gap-3 border-b p-4 sm:px-6 sm:py-5', view !== 'month' && 'xl:flex-row xl:items-center xl:gap-4')}>
-      <div className="flex min-w-0 flex-1 items-center gap-2">
-        <div className="min-w-0 flex-1">
-          <h1 className="truncate text-[24px] font-bold leading-tight tracking-tight sm:text-[26px]">{title}</h1>
-          {subtitle && <p className="truncate text-sm text-muted">{subtitle}</p>}
-        </div>
-        <Button size="icon" variant="ghost" className="btn-pill !h-10 !w-10" aria-label="Назад" onClick={() => step(-1)}><ChevronLeft size={20} /></Button>
-        <Button size="icon" variant="ghost" className="btn-pill !h-10 !w-10" aria-label="Вперёд" onClick={() => step(1)}><ChevronRight size={20} /></Button>
+  const prevBtn = <Button size="icon" variant="ghost" className="btn-pill shrink-0" aria-label="Назад" onClick={() => step(-1)}><ChevronLeft size={20} /></Button>;
+  const nextBtn = <Button size="icon" variant="ghost" className="btn-pill shrink-0" aria-label="Вперёд" onClick={() => step(1)}><ChevronRight size={20} /></Button>;
+  const switcher = (
+    <Segmented<View>
+      value={view}
+      onChange={setViewSaved}
+      className="seg-pill w-full md:max-w-[26rem] md:flex-1"
+      // Телефон: «Месяц»/«Год» выбираются в меню заголовка; пока открыт один из них — он виден в переключателе как активный
+      options={(phone ? (grid ? phoneViews : [...phoneViews, view]) : VIEWS).map((v) => ({ value: v, label: LABEL[v] }))}
+    />
+  );
+  const todayBtn = <Button variant="glass" className={cx('btn-pill shrink-0', phone && '!px-3.5')} onClick={() => setCursor(today())}>Сегодня</Button>;
+
+  const titleBlock = (
+    <div className="relative min-w-0 flex-1">
+      {phone ? (
+        <button type="button" onClick={() => setMenu((v) => !v)} aria-expanded={menu} aria-haspopup="menu"
+          className="focus-ring -ml-1.5 flex min-h-[var(--tap)] max-w-full items-center gap-0.5 rounded-full px-1.5 text-left">
+          <h1 className="cal-title truncate">{title}</h1>
+          <ChevronDown size={20} className={cx('shrink-0 text-muted transition-transform', menu && 'rotate-180')} />
+        </button>
+      ) : (
+        <h1 className="cal-title truncate">{title}</h1>
+      )}
+      {subtitle && <p className="truncate text-[13px] text-muted">{subtitle}</p>}
+      {phone && menu && (
+        <>
+          <div className="fixed inset-0 z-30" onClick={() => setMenu(false)} aria-hidden="true" />
+          <div role="menu" className="glass-strong absolute left-0 top-full z-40 mt-1 w-48 overflow-hidden rounded-2xl p-1 shadow-xl"
+            onKeyDown={(e) => e.key === 'Escape' && setMenu(false)}>
+            {VIEWS.map((v) => (
+              <button key={v} role="menuitemradio" aria-checked={view === v} type="button" onClick={() => setViewSaved(v)}
+                className={cx('focus-ring flex min-h-[var(--tap)] w-full items-center rounded-xl px-3 text-left text-[15px] font-medium', view === v ? 'chip-active' : 'hover:bg-[rgb(var(--line)/0.06)]')}>
+                {LABEL[v]}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+
+  // Телефон — компактно: [заголовок ▾] [Сегодня] [+]; ниже переключатель (в «Месяце»/«Годе» — со стрелками по бокам).
+  // В сетке по часам дни листаются свайпом, поэтому стрелки там не нужны.
+  const header = phone ? (
+    <header className="cal-header hairline flex flex-col gap-3 border-b p-4">
+      <div className="flex min-w-0 items-center gap-1.5">
+        {titleBlock}
+        {todayBtn}
+        <Button variant="primary" size="icon" className="btn-pill shrink-0" aria-label="Добавить событие" onClick={() => setCreating({ date: cursor })}><Plus size={22} /></Button>
+      </div>
+      {grid ? switcher : <div className="flex items-center gap-1">{prevBtn}{switcher}{nextBtn}</div>}
+    </header>
+  ) : (
+    <header className="cal-header hairline flex flex-col gap-3 border-b p-4 sm:px-6 sm:py-5 2xl:flex-row 2xl:items-center 2xl:gap-4">
+      <div className="flex min-w-0 flex-1 items-center gap-1">
+        {titleBlock}
+        {prevBtn}
+        {nextBtn}
       </div>
       <div className="flex flex-col gap-3 md:flex-row md:items-center">
-        <Segmented<View>
-          value={view}
-          onChange={setViewSaved}
-          className="seg-pill w-full md:max-w-[22rem] md:flex-1"
-          options={[{ value: 'day', label: 'День' }, { value: 'week', label: 'Неделя' }, { value: 'month', label: 'Месяц' }, { value: 'year', label: 'Год' }]}
-        />
+        {switcher}
         <div className="grid grid-cols-2 gap-2 md:ml-auto md:flex md:shrink-0">
-          <Button variant="glass" className="btn-pill" onClick={() => setCursor(today())}>Сегодня</Button>
-          <Button variant="primary" className="btn-pill" icon={<Plus size={18} className="hidden sm:block" />} onClick={() => setCreating({ date: cursor })}>Добавить событие</Button>
+          {todayBtn}
+          <Button variant="primary" className="btn-pill" icon={<Plus size={18} />} onClick={() => setCreating({ date: cursor })}>Добавить событие</Button>
         </div>
       </div>
     </header>
@@ -108,7 +175,7 @@ export default function CalendarPage() {
   const card = (body?: ReactNode) => (
     <Card pad={false} className="overflow-hidden">
       {header}
-      {body}
+      <div key={view} className="cal-view-in">{body}</div>
     </Card>
   );
 
@@ -121,19 +188,16 @@ export default function CalendarPage() {
         </div>
       )}
 
-      {view === 'week' && (wide ? (
-        card(<TimeGrid bare days={weekDays} people={people} occurrences={occ} tasks={tasks} onOpen={setOpenOcc} onCreate={(date, start) => setCreating({ date, start })} />)
-      ) : (
-        <div className="space-y-3">
-          {card()}
-          {weekDays.map((d) => (
-            <Agenda key={d} date={d} compact people={people} occ={occ.filter((o) => o.date === d)} tasks={tasks.filter((t) => t.date === d)} onOpen={setOpenOcc} onTask={setTask} onAdd={() => setCreating({ date: d })} />
-          ))}
-        </div>
-      ))}
-
-      {view === 'day' && card(
-        <TimeGrid bare days={[cursor]} people={people} occurrences={occ} tasks={tasks} onOpen={setOpenOcc} onCreate={(date, start) => setCreating({ date, start })} />,
+      {grid && card(
+        <TimeGrid
+          start={gridStart}
+          visible={grid.visible}
+          step={grid.step}
+          people={people}
+          onStartChange={setCursor}
+          onOpen={setOpenOcc}
+          onCreate={(date, start) => setCreating({ date, start })}
+        />,
       )}
 
       {view === 'year' && card(
@@ -182,10 +246,10 @@ function YearGrid({ year, occ, tasks, onDay, onMonth }: {
         const isCur = t0.slice(0, 7) === first.slice(0, 7);
         return (
           <section key={mi} ref={isCur ? curRef : undefined} className="scroll-mt-4" aria-label={`${name} ${year}`}>
-            <button type="button" onClick={() => onMonth(first)} className={cx('focus-ring mb-2 rounded-lg px-1 text-[15px] font-semibold hover:underline', isCur && 'text-blue-700 dark:text-blue-400')}>
+            <button type="button" onClick={() => onMonth(first)} className={cx('focus-ring mb-2 rounded-lg px-1 text-[15px] font-semibold hover:underline', isCur && 'text-[var(--ds-today,#1d4ed8)]')}>
               {name}
             </button>
-            <div className="grid grid-cols-7 text-center text-[10px] font-semibold uppercase tracking-wide text-muted">
+            <div className="grid grid-cols-7 text-center text-[12px] font-semibold uppercase tracking-wide text-muted">
               {WEEKDAYS_SHORT.map((w) => <span key={w} className="py-1">{w}</span>)}
             </div>
             <div className="grid grid-cols-7 gap-y-0.5 text-center">
@@ -228,7 +292,7 @@ function MonthGrid({ cursor, from, occ, tasks, onSelect, onOpenDay }: {
   const weeks = Math.round((fromDateStr(addDays(startOfWeek(endOfMonth(cursor)), 7)).getTime() - fromDateStr(from).getTime()) / (7 * 86400000));
   return (
     <div className="p-2 sm:p-4">
-      <div className="grid grid-cols-7 pb-2 text-center text-[11px] font-semibold uppercase tracking-wide text-muted">
+      <div className="grid grid-cols-7 pb-2 text-center text-[12px] font-semibold uppercase tracking-wide text-muted">
         {WEEKDAYS_SHORT.map((w) => <div key={w}>{w}</div>)}
       </div>
       <div className="grid grid-cols-7 gap-1">
@@ -244,7 +308,7 @@ function MonthGrid({ cursor, from, occ, tasks, onSelect, onOpenDay }: {
               onDoubleClick={() => onOpenDay(d)}
               className={cx(
                 'drop-zone focus-ring flex min-h-[3.4rem] flex-col items-center rounded-2xl p-1 text-left transition sm:min-h-[5.5rem] sm:items-stretch',
-                d === cursor ? 'bg-[rgb(var(--line)/0.06)] ring-1 ring-[rgb(var(--fg)/0.35)]' : 'hover:bg-[rgb(var(--line)/0.05)]',
+                d === cursor && d !== t0 ? 'bg-[rgb(var(--line)/0.06)] ring-1 ring-[rgb(var(--fg)/0.35)]' : 'hover:bg-[rgb(var(--line)/0.05)]',
                 !inMonth && 'text-muted',
               )}
               aria-label={`${fmtRelative(d)}: событий ${dayOcc.length}, задач ${dayTasks.length}`}
@@ -259,10 +323,10 @@ function MonthGrid({ cursor, from, occ, tasks, onSelect, onOpenDay }: {
               </span>
               <span className="hidden space-y-0.5 sm:block">
                 {dayOcc.slice(0, 2).map((o, i) => (
-                  <DraggableEvent as="span" key={i} occ={o} className="ev-card block cursor-grab truncate rounded-full px-2 py-px text-[11px] font-semibold" style={evVars(o.event.color)}>{o.event.start ? o.event.start + ' ' : ''}{o.event.title}</DraggableEvent>
+                  <DraggableEvent as="span" key={i} occ={o} className="ev-card block cursor-grab truncate rounded-full border px-2 py-px text-[12px] font-semibold" style={evVars(o.event.color)}>{o.event.start ? o.event.start + ' ' : ''}{o.event.title}</DraggableEvent>
                 ))}
                 {(dayOcc.length > 2 || dayTasks.length > 0) && (
-                  <span className="block truncate px-1 text-[10px] text-muted">
+                  <span className="block truncate px-1 text-[12px] text-muted">
                     {dayOcc.length > 2 ? `+${dayOcc.length - 2} соб. ` : ''}{dayTasks.length ? `☐ ${dayTasks.length}` : ''}
                   </span>
                 )}
@@ -271,7 +335,7 @@ function MonthGrid({ cursor, from, occ, tasks, onSelect, onOpenDay }: {
           );
         })}
       </div>
-      <p className="px-1 pt-2 text-[11px] text-muted">
+      <p className="px-1 pt-2 text-[12px] text-muted">
         <span className="sm:hidden">Перенести: удерживайте событие или задачу в списке дня и ведите пальцем на нужный день.</span>
         <span className="hidden sm:inline">Перенести: перетащите событие на другой день (или из списка справа).</span>
       </p>
@@ -286,8 +350,8 @@ function Agenda({ date, occ, tasks, people, onOpen, onTask, onAdd, compact }: {
   return (
     <Card
       data-drop={`day:${date}`}
-      title={<span className={date === today() ? 'text-blue-700 dark:text-blue-400' : ''}>{fmtRelative(date)}</span>}
-      action={<Button size="sm" variant="ghost" onClick={onAdd} aria-label="Добавить событие"><Plus size={16} /></Button>}
+      title={<span className={date === today() ? 'text-[var(--ds-today,#1d4ed8)]' : ''}>{fmtRelative(date)}</span>}
+      action={<Button size="icon" variant="ghost" className="btn-pill" onClick={onAdd} aria-label="Добавить событие"><Plus size={18} /></Button>}
       className={cx('drop-zone', compact && '!py-3')}
     >
       {empty ? (
