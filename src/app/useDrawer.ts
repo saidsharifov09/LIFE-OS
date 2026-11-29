@@ -1,14 +1,12 @@
-// Выезжающая боковая панель на телефоне: открыть/закрыть, свайп от левого края и свайп панели влево.
-// Свайп от края — только в приложении с экрана «Домой» (standalone): в Safari этот жест — «назад».
+// Выезжающая боковая панель на телефоне: открывается кнопкой «☰ Всё», закрывается свайпом панели влево,
+// касанием затемнения, «‹», Esc и переходом в раздел.
+// Свайпа от левого края НЕТ намеренно: на iPhone (и в Safari, и в приложении с экрана «Домой») левый край —
+// системный жест «назад». Наш жест срабатывал вместе с ним: панель открывалась, а iOS одновременно уводил
+// страницу вправо и показывал предыдущий экран (баг Этапа 12). Отменить системный жест из веб-страницы нельзя.
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-const EDGE = 20;          // ширина зоны у левого края, px
-const OPEN_SHARE = 0.4;   // доля ширины панели, после которой панель «доезжает»
+const OPEN_SHARE = 0.4;   // доля ширины панели: если видно меньше — панель закрывается
 const FLICK = 0.5;        // px/мс — быстрый взмах решает сразу
-
-export function isStandalone() {
-  return matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
-}
 
 export function useDrawer() {
   const [open, setOpen] = useState(false);
@@ -21,16 +19,13 @@ export function useDrawer() {
   const width = () => panelRef.current?.offsetWidth || 300;
 
   useEffect(() => {
-    let g: { x: number; y: number; t: number; from: 'edge' | 'panel'; axis: 'x' | 'y' | null; visible: number } | null = null;
-    const edgeOn = isStandalone();
+    let g: { x: number; y: number; t: number; axis: 'x' | 'y' | null; visible: number } | null = null;
 
     const start = (e: TouchEvent) => {
       if (e.touches.length !== 1 || matchMedia('(min-width: 1024px)').matches) return;
       const t = e.touches[0];
-      if (!openRef.current && edgeOn && t.clientX <= EDGE && !document.querySelector('[role="dialog"]:not([data-drawer])')) {
-        g = { x: t.clientX, y: t.clientY, t: performance.now(), from: 'edge', axis: null, visible: 0 };
-      } else if (openRef.current && panelRef.current?.contains(e.target as Node)) {
-        g = { x: t.clientX, y: t.clientY, t: performance.now(), from: 'panel', axis: null, visible: width() };
+      if (openRef.current && panelRef.current?.contains(e.target as Node)) {
+        g = { x: t.clientX, y: t.clientY, t: performance.now(), axis: null, visible: width() };
       }
     };
     const move = (e: TouchEvent) => {
@@ -43,16 +38,16 @@ export function useDrawer() {
         if (g.axis === 'y') { g = null; return; }
       }
       const w = width();
-      g.visible = Math.max(0, Math.min(w, g.from === 'edge' ? dx : w + dx));
+      g.visible = Math.max(0, Math.min(w, w + dx));
       setDrag(g.visible);
     };
     const end = () => {
       if (!g) return;
       const w = width();
       const dt = Math.max(1, performance.now() - g.t);
-      const v = (g.from === 'edge' ? g.visible : g.visible - w) / dt;
+      const v = (g.visible - w) / dt;
       const shouldOpen = g.axis !== 'x' ? openRef.current
-        : v > FLICK ? true : v < -FLICK ? false : g.visible > w * (g.from === 'edge' ? OPEN_SHARE : 1 - OPEN_SHARE);
+        : v > FLICK ? true : v < -FLICK ? false : g.visible > w * (1 - OPEN_SHARE);
       g = null;
       setDrag(null);
       setOpen(shouldOpen);
@@ -73,7 +68,11 @@ export function useDrawer() {
   useEffect(() => {
     if (!open) return;
     const before = document.activeElement as HTMLElement | null;
-    const t = setTimeout(() => panelRef.current?.querySelector<HTMLElement>('[aria-current="page"], a, button')?.focus({ preventScroll: true }), 50);
+    // Фокус — на саму панель (без рамки фокуса на касание); активный пункт прокручиваем в видимую часть списка
+    const t = setTimeout(() => {
+      panelRef.current?.focus({ preventScroll: true });
+      panelRef.current?.querySelector<HTMLElement>('nav [aria-current="page"]')?.scrollIntoView({ block: 'nearest' });
+    }, 50);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') { setOpen(false); return; }
       if (e.key !== 'Tab' || !panelRef.current) return;
