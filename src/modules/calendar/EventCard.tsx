@@ -8,6 +8,7 @@ import type { CalendarEvent, Person } from '@/db/types';
 import { alive } from '@/actions';
 import { minToTime, timeToMin } from '@/lib/dates';
 import { cx } from '@/lib/format';
+import { eventPair } from '@/lib/categories';
 
 export type PeopleMap = Map<string, Person>;
 
@@ -17,7 +18,11 @@ export function usePeopleMap(): PeopleMap {
   return new Map(list.map((p) => [p.id, p]));
 }
 
-export const evVars = (color: string) => ({ '--c': color }) as CSSProperties;
+/** Переменные цвета события: --c (исходный цвет) и пара токенов фон/рамка/текст из tokens.css */
+export const evVars = (color: string) => {
+  const p = eventPair(color);
+  return { '--c': color, '--ev-bg': `var(--ev-${p}-bg)`, '--ev-border': `var(--ev-${p}-border)`, '--ev-text': `var(--ev-${p}-text)` } as CSSProperties;
+};
 
 export function endTime(ev: Pick<CalendarEvent, 'start' | 'duration'>) {
   return ev.start ? minToTime(Math.min(24 * 60 - 1, timeToMin(ev.start) + ev.duration)) : '';
@@ -35,7 +40,7 @@ export function Avatar({ person, size = 22, className }: { person: Person; size?
     <span
       title={person.name}
       className={cx('grid shrink-0 place-items-center rounded-full font-semibold text-slate-950 ring-2 ring-[rgb(var(--surface))]', className)}
-      style={{ width: size, height: size, background: person.color, fontSize: Math.round(size * (person.emoji ? 0.55 : 0.42)) }}
+      style={{ width: size, height: size, background: person.color, fontSize: Math.max(12, Math.round(size * (person.emoji ? 0.55 : 0.42))) }}
     >
       {person.emoji || initials(person.name)}
     </span>

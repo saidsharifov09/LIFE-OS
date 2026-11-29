@@ -182,10 +182,17 @@ body {
 /* Точка цвета события (вид «Год», месяц на iPhone) */
 .ev-dot { width: 5px; height: 5px; border-radius: 9999px; background: var(--c); }
 
+/* «Чистый»: карточки событий — пары токенов (фон / рамка / текст), «пилюля» — рамка 35 % поверх фона */
+.style-clean .ev-card { background: color-mix(in srgb, var(--ev-bg) var(--ev-alpha, 100%), transparent); border-color: var(--ev-border); color: var(--ev-text); border-radius: var(--r-event); }
+.style-clean .ev-card:hover { background: color-mix(in srgb, var(--ev-border) 18%, var(--ev-bg)); }
+.style-clean .ev-pill { background: color-mix(in srgb, var(--ev-border) 35%, transparent); border-color: var(--ev-border); font-size: var(--fs-caption); height: 24px; }
+.style-clean .ev-dot { background: var(--ev-text); }
+
 /* ---------- Календарь в стиле макета ---------- */
 /* Переключатель видов — «пилюли» */
-.style-clean .seg-pill { border-radius: 9999px; background: rgb(var(--line) / 0.05); border: 1px solid rgb(var(--line) / 0.08); }
-.style-clean .seg-pill > button { border-radius: 9999px; }
+.style-clean .seg-pill { border-radius: 9999px; background: var(--seg-track); border: var(--bw) solid var(--seg-track-border); }
+.style-clean .seg-pill { padding: 2px; }
+.style-clean .seg-pill > button { border-radius: 9999px; min-height: var(--tap); min-width: var(--tap); white-space: nowrap; padding-left: var(--sp-2); padding-right: var(--sp-2); }
 .style-clean .seg-pill > button > span { border-radius: 9999px; }
 .style-clean .btn-pill { border-radius: 9999px; }
 
@@ -285,4 +292,73 @@ body {
 /* Отступ контента под нижнюю панель */
 .pb-tabbar { padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + var(--sp-8)); }
 @media (min-width: 1024px) { .pb-tabbar { padding-bottom: var(--sp-8); } }
+
+  /* ---------- Календарь: шапка (Этап 12, блок 2) ---------- */
+  .cal-title { font-size: var(--fs-title); line-height: var(--lh-title); font-weight: 600; letter-spacing: -0.2px; }
+
+  /* ---------- Календарь: сетка по часам (Этап 12, блок 2) ---------- */
+  .cal-scroll {
+    max-height: max(26rem, calc(100dvh - 20rem - env(safe-area-inset-bottom)));
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+  }
+  @media (min-width: 1024px) { .cal-scroll { max-height: calc(100dvh - 15rem); } }
+  .cal-snap { scroll-snap-align: start; }
+  .cal-head { background: var(--ds-surface, rgb(var(--surface))); border-bottom: var(--bw) solid var(--ds-border, rgb(var(--line) / var(--line-alpha))); }
+  .cal-corner { background: var(--ds-surface, rgb(var(--surface))); }
+  .cal-day-head { border-left: var(--bw) solid var(--ds-grid-line, rgb(var(--line) / 0.06)); }
+  .cal-day-label {
+    display: flex; align-items: center; justify-content: center; gap: 6px; height: var(--cal-head-h);
+    font-size: var(--fs-small); line-height: var(--lh-small); white-space: nowrap;
+  }
+  .cal-day-label.is-stacked { flex-direction: column; gap: 0; }
+  .cal-wd { font-weight: 500; color: rgb(var(--muted)); }
+  .cal-dn { font-weight: 600; color: rgb(var(--fg)); font-variant-numeric: tabular-nums; }
+  .cal-day-label.is-today .cal-wd, .cal-day-label.is-today .cal-dn { color: var(--ds-today, #2563eb); font-weight: 700; }
+  .cal-allday { display: flex; flex-direction: column; gap: var(--sp-1); padding: 0 var(--cal-inset) var(--sp-2); }
+  .cal-chip {
+    display: block; width: 100%; min-height: 28px; padding: 4px 10px; border-width: var(--bw); border-radius: var(--r-pill);
+    font-size: var(--fs-caption); line-height: var(--lh-caption); font-weight: 600; text-align: left;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .cal-task-chip {
+    min-height: 24px; padding: 3px 8px; border-radius: var(--r-pill); border: var(--bw) dashed rgb(var(--muted) / 0.45);
+    background: var(--ds-surface, rgb(var(--surface))); color: rgb(var(--fg));
+    font-size: var(--fs-caption); line-height: var(--lh-caption); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .cal-task-chip.is-done { color: rgb(var(--muted)); text-decoration: line-through; }
+  .cal-more { font-size: var(--fs-caption); line-height: var(--lh-caption); color: rgb(var(--muted)); padding: 0 var(--sp-2); }
+  .cal-times { background: var(--ds-surface, rgb(var(--surface))); }
+  .cal-time {
+    position: absolute; top: calc(var(--lh-caption) / -2); right: var(--sp-2);
+    font-size: var(--fs-caption); line-height: var(--lh-caption); font-weight: 600; font-variant-numeric: tabular-nums; color: rgb(var(--muted));
+  }
+  /* Линии: каждые полчаса (как в макете) + граница колонки */
+  .cal-col {
+    border-left: var(--bw) solid var(--ds-grid-line, rgb(var(--line) / 0.06));
+    background-image: linear-gradient(to bottom, var(--ds-grid-line, rgb(var(--line) / 0.06)) var(--bw), transparent var(--bw));
+  }
+  .cal-now { height: var(--cal-now-w); background: var(--ds-now, #ef4444); }
+  .cal-now::before {
+    content: ''; position: absolute; left: calc(var(--cal-now-dot) / -2); top: 50%; transform: translateY(-50%);
+    width: var(--cal-now-dot); height: var(--cal-now-dot); border-radius: 9999px; background: var(--ds-now, #ef4444);
+  }
+  .cal-event {
+    padding: var(--sp-2) 10px; gap: var(--sp-1); border-radius: var(--r-event); cursor: grab;
+    -webkit-touch-callout: none;
+    transition: transform var(--dur-press) var(--ease-out), box-shadow var(--dur-press) var(--ease-out);
+  }
+  .cal-event:active { transform: scale(0.98); }
+  .cal-event.is-short { flex-direction: row; gap: var(--sp-2); padding: 0 var(--sp-1); border-radius: var(--r-pill); }
+  .cal-event.is-short .cal-ev-title { padding-right: var(--sp-2); }
+  .cal-event.is-tiny { padding: var(--sp-1) 5px; }
+  .cal-event.is-dragging { z-index: 40; cursor: grabbing; box-shadow: 0 12px 28px -10px rgb(0 0 0 / 0.35); transition: none; }
+  .cal-ev-title { font-size: var(--fs-small); line-height: 18px; font-weight: 600; }
+  .is-tiny .cal-ev-title { font-size: var(--fs-caption); line-height: var(--lh-caption); }
+  .cal-ev-wrap { overflow: hidden; overflow-wrap: break-word; }
+  .cal-ev-sub { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; font-size: var(--fs-caption); line-height: var(--lh-caption); }
+
+  /* Смена вида календаря — мягкое появление со сдвигом 8 px */
+  @keyframes cal-view-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  .cal-view-in { animation: cal-view-in var(--dur-view) var(--ease-out) both; }
 }

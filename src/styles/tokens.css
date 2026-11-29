@@ -39,6 +39,14 @@
   --tabbar-h: 64px;
   --fab: 56px;
 
+  /* ---- Календарь (сетка по часам) ---- */
+  --cal-hour: 88px;            /* высота часа: в макете телефона ≈ 87 px, ноутбука ≈ 95 px */
+  --cal-time-w: 52px;          /* колонка часов */
+  --cal-head-h: 48px;          /* шапка дней «Пн 12» */
+  --cal-inset: 4px;            /* отступ карточки события от линий колонки */
+  --cal-now-w: 1.5px;
+  --cal-now-dot: 8px;
+
   /* ---- Движение ---- */
   --dur-drawer: 280ms;
   --dur-fade: 200ms;
@@ -57,7 +65,10 @@
   --ds-panel-border: #efefef;  /* панель отделена в основном тоном */
   --ds-surface: #ffffff;       /* карточки */
   --ds-border: #e6e6e6;        /* рамки карточек и панели */
-  --ds-grid-line: #efefef;     /* линии часов календаря */
+  --ds-grid-line: #e6e6e6;     /* линии часов календаря (макет ≈ #e5e7e6) */
+  --seg-track: #fafafa;        /* дорожка переключателя видов */
+  --seg-track-border: #e5e5e5;
+  --ev-alpha: 88%;             /* карточки событий чуть прозрачные — сквозь них видна сетка, как в макете */
   --ds-text: #1f1f1f;
   --ds-text-secondary: #5e5e5e;
   --ds-hover: rgb(0 0 0 / 0.04);
@@ -105,7 +116,9 @@
   --ds-panel-border: #262626;
   --ds-surface: #1c1c1c;
   --ds-border: #2e2e2e;
-  --ds-grid-line: #262626;
+  --ds-grid-line: #333333;
+  --seg-track: #0f0f0f;        /* в тёмной теме дорожка «утоплена» — темнее карточки */
+  --seg-track-border: #333333;
   --ds-text: #f2f2f2;
   --ds-text-secondary: #a3a3a3;
   --ds-hover: rgb(255 255 255 / 0.05);
@@ -124,14 +137,14 @@
   --ds-shadow-tabbar: 0 -8px 24px -16px rgb(0 0 0 / 0.8);
 
 
-  --ev-blue-bg: #202A3B; --ev-blue-border: #284573; --ev-blue-text: #7AA7FF;
-  --ev-teal-bg: #1B322F; --ev-teal-border: #195A53; --ev-teal-text: #2DD4BF;
-  --ev-green-bg: #1D3425; --ev-green-border: #1E6036; --ev-green-text: #4ADE80;
-  --ev-pink-bg: #39222E; --ev-pink-border: #6F2E4E; --ev-pink-text: #F472B6;
-  --ev-orange-bg: #3B281B; --ev-orange-border: #743F1A; --ev-orange-text: #FB923C;
-  --ev-sky-bg: #1A2F39; --ev-sky-border: #16536E; --ev-sky-text: #38BDF8;
-  --ev-violet-bg: #2C253B; --ev-violet-border: #483673; --ev-violet-text: #A78BFA;
-  --ev-red-bg: #3A2222; --ev-red-border: #702C2C; --ev-red-text: #F87171;
+  --ev-blue-bg: #1F2530; --ev-blue-border: #253959; --ev-blue-text: #7AA7FF;
+  --ev-teal-bg: #1B2A28; --ev-teal-border: #1A4843; --ev-teal-text: #2DD4BF;
+  --ev-green-bg: #1D2B22; --ev-green-border: #1E4B2E; --ev-green-text: #4ADE80;
+  --ev-pink-bg: #2F2027; --ev-pink-border: #56283F; --ev-pink-text: #F472B6;
+  --ev-orange-bg: #30241B; --ev-orange-border: #5A341A; --ev-orange-text: #FB923C;
+  --ev-sky-bg: #1B282E; --ev-sky-border: #184255; --ev-sky-text: #38BDF8;
+  --ev-violet-bg: #262230; --ev-violet-border: #3B2E59; --ev-violet-text: #A78BFA;
+  --ev-red-bg: #2F2020; --ev-red-border: #572727; --ev-red-text: #F87171;
 
   --fg: 242 242 242;
   --muted: 163 163 163;
@@ -139,6 +152,8 @@
   --line: 255 255 255;
   --line-alpha: 0.1;
 }
+
+@media (min-width: 1024px) { :root { --cal-hour: 96px; } }
 
 /* «Уменьшение движения» — всё мгновенно */
 @media (prefers-reduced-motion: reduce) {

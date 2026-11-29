@@ -55,22 +55,43 @@ export function findCategory(id: string | null | undefined, kind: 'expense' | 'i
 /** Палитра цветов для событий и меток */
 export const PALETTE = ['#38bdf8', '#2dd4bf', '#34d399', '#a78bfa', '#f472b6', '#fbbf24', '#fb923c', '#94a3b8'];
 
+/** Пары цветов событий (токены --ev-<key>-bg/-border/-text в src/styles/tokens.css, контраст ≥ 4.5:1) */
+export type EventPair = 'blue' | 'teal' | 'green' | 'pink' | 'orange' | 'sky' | 'violet' | 'red';
+
 /** Цвета событий календаря — с названиями (список «Цвет» в окне «Новое событие») */
-export const EVENT_COLORS: { color: string; name: string }[] = [
-  { color: '#3b82f6', name: 'Синий' },
-  { color: '#38bdf8', name: 'Небо' },
-  { color: '#2dd4bf', name: 'Бирюза' },
-  { color: '#10b981', name: 'Изумруд' },
-  { color: '#34d399', name: 'Мята' },
-  { color: '#84cc16', name: 'Лайм' },
-  { color: '#fbbf24', name: 'Янтарь' },
-  { color: '#fb923c', name: 'Апельсин' },
-  { color: '#f43f5e', name: 'Коралл' },
-  { color: '#f472b6', name: 'Роза' },
-  { color: '#a78bfa', name: 'Лаванда' },
-  { color: '#6366f1', name: 'Индиго' },
-  { color: '#94a3b8', name: 'Графит' },
+export const EVENT_COLORS: { color: string; name: string; pair: EventPair }[] = [
+  { color: '#3b82f6', name: 'Синий', pair: 'blue' },
+  { color: '#14b8a6', name: 'Бирюза', pair: 'teal' },
+  { color: '#22c55e', name: 'Зелёный', pair: 'green' },
+  { color: '#ec4899', name: 'Розовый', pair: 'pink' },
+  { color: '#f97316', name: 'Оранжевый', pair: 'orange' },
+  { color: '#0ea5e9', name: 'Голубой', pair: 'sky' },
+  { color: '#8b5cf6', name: 'Фиолетовый', pair: 'violet' },
+  { color: '#ef4444', name: 'Красный', pair: 'red' },
 ];
+
+function hue(hex: string): number {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex.trim());
+  if (!m) return 217;
+  const [r, g, b] = [m[1], m[2], m[3]].map((x) => parseInt(x, 16) / 255);
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  if (!d) return 217; // серый — к синему
+  const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return (h * 60 + 360) % 360;
+}
+
+/** Пара токенов для любого цвета события: точное совпадение или ближайшая по оттенку (старые события, «свой» цвет) */
+export function eventPair(color: string): EventPair {
+  const exact = EVENT_COLORS.find((c) => c.color.toLowerCase() === color.toLowerCase());
+  if (exact) return exact.pair;
+  const h = hue(color);
+  let best = EVENT_COLORS[0], dist = 999;
+  for (const c of EVENT_COLORS) {
+    const d = Math.min(Math.abs(h - hue(c.color)), 360 - Math.abs(h - hue(c.color)));
+    if (d < dist) { dist = d; best = c; }
+  }
+  return best.pair;
+}
 
 /** Название цвета события (или «Свой цвет», если его нет в списке) */
 export function eventColorName(color: string): string {
