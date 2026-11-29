@@ -20,6 +20,7 @@ import { useToast } from '@/ui/overlay';
 import { TaskItem } from '@/modules/tasks/TaskItem';
 import { TaskEditor } from '@/modules/tasks/TaskEditor';
 import { useCapture } from '@/modules/capture/CaptureSheet';
+import { useAssistant } from '@/modules/assistant/AssistantSheet';
 import { quoteOfDay } from './quotes';
 import { BackupBanner } from '@/modules/backup/BackupBanner';
 import { WelcomeCard } from './WelcomeCard';
@@ -45,6 +46,7 @@ function useNow() {
 }
 
 export default function HomePage() {
+  const assistant = useAssistant();
   const date = today();
   const now = useNow();
   // Перечитываем день при любом изменении задач/событий/операций
@@ -74,12 +76,16 @@ export default function HomePage() {
   return (
     <>
       <header className="mb-5 pt-2">
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-sm font-medium text-muted">{fmtDayLong(date)}</p>
-          <div className="flex items-center gap-2">
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex min-w-0 flex-col items-start gap-1 pt-2.5">
+            <p className="text-sm font-medium text-muted">{fmtDayLong(date)}</p>
             <SyncBadge link className="lg:hidden" />
-            <Link to="/search" aria-label="Поиск" className="focus-ring glass grid h-9 w-9 place-items-center rounded-full text-muted hover:text-fg"><Search size={17} /></Link>
-            <Link to="/settings#home" aria-label="Настроить главную" className="focus-ring glass grid h-9 w-9 place-items-center rounded-full text-muted hover:text-fg"><SlidersHorizontal size={17} /></Link>
+          </div>
+          {/* Шапка справа: помощник (один тап), поиск, настройка главной — зоны нажатия 44×44 */}
+          <div className="flex shrink-0 items-center gap-2">
+            <button type="button" onClick={() => assistant.open()} aria-label="Помощник" title="Помощник (A)" className="focus-ring glass grid h-11 w-11 place-items-center rounded-full text-fg"><Sparkles size={19} /></button>
+            <Link to="/search" aria-label="Поиск" className="focus-ring glass grid h-11 w-11 place-items-center rounded-full text-muted hover:text-fg"><Search size={19} /></Link>
+            <Link to="/settings#home" aria-label="Настроить главную" className="focus-ring glass grid h-11 w-11 place-items-center rounded-full text-muted hover:text-fg"><SlidersHorizontal size={19} /></Link>
           </div>
         </div>
         <h1 className="text-[30px] font-bold leading-tight tracking-tight lg:text-4xl">
