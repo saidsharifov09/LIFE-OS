@@ -134,7 +134,7 @@ function HabitsTab() {
                           <button
                             onClick={() => checkHabit(h.id, d)}
                             aria-label={`${h.title}, ${fmtRelative(d)}: ${done ? 'выполнено' : planned ? 'не выполнено' : 'не по плану'}`}
-                            className={cx('focus-ring mx-auto grid h-8 w-8 max-[380px]:h-7 max-[380px]:w-7 place-items-center rounded-full text-[11px] font-bold transition active:scale-90',
+                            className={cx('focus-ring mx-auto grid h-8 w-8 max-[380px]:h-7 max-[380px]:w-7 place-items-center rounded-full text-[12px] font-bold transition active:scale-90',
                               done ? 'text-slate-950' : n > 0 ? 'ring-2' : planned ? 'bg-[rgb(var(--line)/0.08)]' : 'bg-transparent text-muted')}
                             style={done ? { background: h.color } : n > 0 ? { boxShadow: `inset 0 0 0 2px ${h.color}` } : undefined}
                           >

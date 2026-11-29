@@ -83,7 +83,7 @@ export default function LogPage() {
         <div className="mt-3 flex flex-wrap items-center gap-1.5 text-sm">
           <Chip active={date === t0} onClick={() => setDate(t0)}>Сегодня</Chip>
           <Chip active={date === addDays(t0, -1)} onClick={() => setDate(addDays(t0, -1))}>Вчера</Chip>
-          <input type="date" value={date} max={t0} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label="Дата записи" className="field !h-8 !w-auto !rounded-full !px-3 !py-0 !text-[13px]" />
+          <input type="date" value={date} max={t0} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label="Дата записи" className="field !h-9 !w-auto !rounded-full !px-3 !py-0 !text-[16px]" />
           {kind !== 'people' && people.length > 0 && !who.length && <Chip onClick={() => setKind('people')}>👥 С кем…</Chip>}
         </div>
         <p className="mt-2 text-xs text-muted">Геолокация не отслеживается — место пишите словами.</p>

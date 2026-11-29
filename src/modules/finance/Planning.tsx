@@ -144,7 +144,7 @@ export function RecurringTab({ data }: { data: FinanceData }) {
                     <span className="min-w-0 flex-1">
                       <span className="flex min-w-0 items-center gap-1.5 font-medium">
                         <span className="truncate">{r.title}</span>
-                        {r.subscription && <span className="shrink-0 rounded-md bg-sky-400/15 px-1.5 text-[10px] font-semibold uppercase text-sky-700 dark:text-sky-200">подписка</span>}
+                        {r.subscription && <span className="shrink-0 rounded-md bg-sky-400/15 px-1.5 text-[12px] font-semibold uppercase text-sky-700 dark:text-sky-200">подписка</span>}
                       </span>
                       <span className={cx('block truncate text-xs', due !== null && due < 0 ? 'text-red-700 dark:text-red-300' : 'text-muted')}>
                         {!r.active ? 'Пауза' : r.nextDate ? `${due! < 0 ? 'Просрочено · ' : ''}${fmtRelative(r.nextDate)}${due! > 1 ? ` · через ${due} ${plural(due!, ['день', 'дня', 'дней'])}` : ''}` : 'Завершён'} · {describeRecurrence(r.recurrence).toLowerCase()}

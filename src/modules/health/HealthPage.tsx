@@ -95,7 +95,7 @@ function Scale5({ value, onChange, items, label }: { value: number | null | unde
           <button key={m.v} type="button" role="radio" aria-checked={value === m.v} aria-label={m.l} onClick={() => onChange(value === m.v ? null : m.v)}
             className={cx('focus-ring flex flex-1 flex-col items-center gap-0.5 rounded-2xl py-2 transition', value === m.v ? 'bg-sky-400/20 ring-1 ring-sky-400/60' : 'hover:bg-[rgb(var(--line)/0.05)]')}>
             <span className="text-2xl">{m.e}</span>
-            <span className="text-[10px] text-muted">{m.l}</span>
+            <span className="text-[12px] text-muted">{m.l}</span>
           </button>
         ))}
       </div>
